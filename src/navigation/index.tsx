@@ -3,14 +3,13 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Home, Search, Trophy, User } from 'lucide-react-native';
+import { Home, Trophy, User } from 'lucide-react-native';
 import { COLORS, SCREEN_NAMES } from '@/utils/constants';
 
 // Screens (on les créera après)
 import LoginScreen from '@/screens/auth/LoginScreen';
 import RegisterScreen from '@/screens/auth/RegisterScreen';
 import HomeScreen from '@/screens/home/HomeScreen';
-import SearchScreen from '@/screens/home/SearchScreen';
 import MyTournamentsScreen from '@/screens/tournament/MyTournamentsScreen';
 import ProfileScreen from '@/screens/profile/ProfileScreen';
 
@@ -44,14 +43,7 @@ function MainTabs() {
           tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
         }}
       />
-      <Tab.Screen
-        name={SCREEN_NAMES.SEARCH}
-        component={SearchScreen}
-        options={{
-          title: 'Recherche',
-          tabBarIcon: ({ color, size }) => <Search color={color} size={size} />,
-        }}
-      />
+      
       <Tab.Screen
         name={SCREEN_NAMES.MY_TOURNAMENTS}
         component={MyTournamentsScreen}

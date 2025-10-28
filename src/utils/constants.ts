@@ -45,7 +45,6 @@ export const SCREEN_NAMES = {
   
   // Main Tabs
   HOME: 'Home',
-  SEARCH: 'Search',
   MY_TOURNAMENTS: 'MyTournaments',
   PROFILE: 'Profile',
   
