@@ -12,6 +12,9 @@ import RegisterScreen from '@/screens/auth/RegisterScreen';
 import HomeScreen from '@/screens/home/HomeScreen';
 import MyTournamentsScreen from '@/screens/tournament/MyTournamentsScreen';
 import ProfileScreen from '@/screens/profile/ProfileScreen';
+import MyTeamsScreen from '@/screens/team/MyTeamsScreen';
+// import CreateTeamScreen from '@/screens/team/CreateTeamScreen';
+// import TeamDetailScreen from '@/screens/team/TeamDetailScreen';
 
 import { useAuthStore } from '@/stores/authStore';
 
@@ -43,7 +46,7 @@ function MainTabs() {
           tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
         }}
       />
-      
+
       <Tab.Screen
         name={SCREEN_NAMES.MY_TOURNAMENTS}
         component={MyTournamentsScreen}
@@ -81,9 +84,27 @@ export function AppNavigation() {
           // Connecté : App screens
           <>
             <Stack.Screen name="MainTabs" component={MainTabs} />
+
+            {/* Écrans Teams */}
+            <Stack.Screen
+              name="MyTeams"
+              component={MyTeamsScreen}
+              options={{ title: 'Mes Équipes' }}
+            />
+            {/* <Stack.Screen
+              name="CreateTeam"
+              component={CreateTeamScreen}
+              options={{ title: 'Créer une Équipe' }}
+            />
+            <Stack.Screen
+              name="TeamDetail"
+              component={TeamDetailScreen}
+              options={{ title: 'Détail Équipe' }}
+            /> */}
           </>
         )}
       </Stack.Navigator>
     </NavigationContainer>
+
   );
 }
