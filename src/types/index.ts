@@ -6,6 +6,7 @@ export type TournamentType = 'beach' | 'green' | 'indoor';
 export type TournamentFormat = '2x2' | '4x4' | '6x6';
 export type TournamentGender = 'male' | 'female' | 'mixed';
 export type TournamentStatus = 'draft' | 'open' | 'full' | 'ongoing' | 'finished' | 'cancelled';
+export type TeamLevel = 'beginner' | 'intermediate' | 'advanced';
 
 export interface Profile {
   id: string;
@@ -97,4 +98,41 @@ export interface Registration {
   // Relations
   tournaments?: Tournament;
   teams?: Team;
+}
+
+export interface Team {
+  id: string;
+  captain_id: string;
+  team_name: string;
+  team_level?: TeamLevel;
+  avatar_url?: string;
+  tournaments_played: number;
+  tournaments_won: number;
+  tournaments_podium: number;
+  created_at: string;
+  // Relations
+  team_members?: TeamMember[];
+}
+
+export interface TeamMember {
+  id: string;
+  team_id: string;
+  user_id: string;
+  role: 'captain' | 'player';
+  is_active: boolean;
+  joined_at: string;
+  // Relations
+  profiles?: Profile;
+}
+
+export interface CreateTeamData {
+  team_name: string;
+  team_level?: TeamLevel;
+  members: string[]; // Noms des joueurs
+}
+
+export interface UpdateTeamData {
+  team_name?: string;
+  team_level?: TeamLevel;
+  avatar_url?: string;
 }
