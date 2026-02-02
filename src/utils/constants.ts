@@ -53,7 +53,6 @@ export const SCREEN_NAMES = {
   CREATE_TOURNAMENT: 'CreateTournament',
   
   // Teams
-  MY_TEAMS: 'MyTeams',
   CREATE_TEAM: 'CreateTeam',
   TEAM_DETAIL: 'TeamDetail',
 } as const;

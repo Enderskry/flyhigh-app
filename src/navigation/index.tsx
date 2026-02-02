@@ -6,13 +6,12 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Home, Trophy, User } from 'lucide-react-native';
 import { COLORS, SCREEN_NAMES } from '@/utils/constants';
 
-// Screens (on les créera après)
+// Screens
 import LoginScreen from '@/screens/auth/LoginScreen';
 import RegisterScreen from '@/screens/auth/RegisterScreen';
 import HomeScreen from '@/screens/home/HomeScreen';
 import MyTournamentsScreen from '@/screens/tournament/MyTournamentsScreen';
 import ProfileScreen from '@/screens/profile/ProfileScreen';
-import MyTeamsScreen from '@/screens/team/MyTeamsScreen';
 import CreateTeamScreen from '@/screens/team/CreateTeamScreen';
 import TeamDetailScreen from '@/screens/team/TeamDetailScreen';
 
@@ -21,7 +20,7 @@ import { useAuthStore } from '@/stores/authStore';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-// Bottom Tabs (pour les utilisateurs connectés)
+// Bottom Tabs (3 tabs uniquement)
 function MainTabs() {
   return (
     <Tab.Navigator
@@ -55,6 +54,7 @@ function MainTabs() {
           tabBarIcon: ({ color, size }) => <Trophy color={color} size={size} />,
         }}
       />
+      
       <Tab.Screen
         name={SCREEN_NAMES.PROFILE}
         component={ProfileScreen}
@@ -85,26 +85,26 @@ export function AppNavigation() {
           <>
             <Stack.Screen name="MainTabs" component={MainTabs} />
 
-            {/* Écrans Teams */}
-            <Stack.Screen
-              name="MyTeams"
-              component={MyTeamsScreen}
-              options={{ title: 'Mes Équipes' }}
-            />
+            {/* Écrans Teams (appelés depuis les tournois uniquement) */}
             <Stack.Screen
               name="CreateTeam"
               component={CreateTeamScreen}
-              options={{ title: 'Créer une Équipe' }}
+              options={{ 
+                title: 'Créer une Équipe',
+                headerShown: true, // Afficher le header avec bouton retour
+              }}
             />
             <Stack.Screen
               name="TeamDetail"
               component={TeamDetailScreen}
-              options={{ title: 'Détail Équipe' }}
+              options={{ 
+                title: 'Mon Équipe',
+                headerShown: true,
+              }}
             />
           </>
         )}
       </Stack.Navigator>
     </NavigationContainer>
-
   );
 }
