@@ -13,8 +13,8 @@ import HomeScreen from '@/screens/home/HomeScreen';
 import MyTournamentsScreen from '@/screens/tournament/MyTournamentsScreen';
 import ProfileScreen from '@/screens/profile/ProfileScreen';
 import MyTeamsScreen from '@/screens/team/MyTeamsScreen';
-// import CreateTeamScreen from '@/screens/team/CreateTeamScreen';
-// import TeamDetailScreen from '@/screens/team/TeamDetailScreen';
+import CreateTeamScreen from '@/screens/team/CreateTeamScreen';
+import TeamDetailScreen from '@/screens/team/TeamDetailScreen';
 
 import { useAuthStore } from '@/stores/authStore';
 
@@ -91,7 +91,7 @@ export function AppNavigation() {
               component={MyTeamsScreen}
               options={{ title: 'Mes Équipes' }}
             />
-            {/* <Stack.Screen
+            <Stack.Screen
               name="CreateTeam"
               component={CreateTeamScreen}
               options={{ title: 'Créer une Équipe' }}
@@ -100,7 +100,7 @@ export function AppNavigation() {
               name="TeamDetail"
               component={TeamDetailScreen}
               options={{ title: 'Détail Équipe' }}
-            /> */}
+            />
           </>
         )}
       </Stack.Navigator>

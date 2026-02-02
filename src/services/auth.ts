@@ -19,7 +19,7 @@ export const authService = {
   async signUp(data: SignUpData) {
     const { email, password, firstName, lastName, userType } = data;
     
-    // 1. Créer l'utilisateur dans Auth
+    // Créer l'utilisateur dans Auth (le trigger crée automatiquement le profil)
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -33,22 +33,6 @@ export const authService = {
     });
 
     if (authError) throw authError;
-
-    // 2. Créer le profil
-    if (authData.user) {
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .insert({
-          id: authData.user.id,
-          email,
-          user_type: userType,
-          first_name: firstName,
-          last_name: lastName,
-        });
-
-      if (profileError) throw profileError;
-    }
-
     return authData;
   },
 
