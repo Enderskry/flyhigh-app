@@ -14,6 +14,8 @@ import MyTournamentsScreen from '@/screens/tournament/MyTournamentsScreen';
 import ProfileScreen from '@/screens/profile/ProfileScreen';
 import CreateTeamScreen from '@/screens/team/CreateTeamScreen';
 import TeamDetailScreen from '@/screens/team/TeamDetailScreen';
+import TournamentDetailScreen from '@/screens/tournament/TournamentDetailScreen';
+
 
 import { useAuthStore } from '@/stores/authStore';
 
@@ -54,7 +56,7 @@ function MainTabs() {
           tabBarIcon: ({ color, size }) => <Trophy color={color} size={size} />,
         }}
       />
-      
+
       <Tab.Screen
         name={SCREEN_NAMES.PROFILE}
         component={ProfileScreen}
@@ -85,11 +87,20 @@ export function AppNavigation() {
           <>
             <Stack.Screen name="MainTabs" component={MainTabs} />
 
+            <Stack.Screen
+              name="TournamentDetail"
+              component={TournamentDetailScreen}
+              options={{
+                title: 'Détail du tournoi',
+                headerShown: true,
+              }}
+            />
+
             {/* Écrans Teams (appelés depuis les tournois uniquement) */}
             <Stack.Screen
               name="CreateTeam"
               component={CreateTeamScreen}
-              options={{ 
+              options={{
                 title: 'Créer une Équipe',
                 headerShown: true, // Afficher le header avec bouton retour
               }}
@@ -97,7 +108,7 @@ export function AppNavigation() {
             <Stack.Screen
               name="TeamDetail"
               component={TeamDetailScreen}
-              options={{ 
+              options={{
                 title: 'Mon Équipe',
                 headerShown: true,
               }}
