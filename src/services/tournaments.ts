@@ -1,6 +1,6 @@
 // src/services/tournaments.ts
 import { supabase } from './supabase';
-import { Tournament, TournamentFilters, Registration, CreateRegistrationData } from '@/types/tournament';
+import { Tournament, TournamentFilters, Registration, CreateRegistrationData } from '@/types/index';
 
 export const tournamentsService = {
   /**
@@ -50,13 +50,13 @@ export const tournamentsService = {
       .from('tournaments')
       .select(`
         *,
-        club:clubs(id, club_name, contact_email, contact_phone),
+        clubs(id, club_name, contact_email, contact_phone),
         registrations(
           id,
           team_id,
           payment_status,
           is_confirmed,
-          team:teams(id, team_name, team_level, captain_id)
+          teams(id, team_name, team_level, captain_id)
         )
       `)
       .eq('id', id)

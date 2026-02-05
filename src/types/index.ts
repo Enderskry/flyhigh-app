@@ -7,6 +7,8 @@ export type TournamentFormat = '2x2' | '4x4' | '6x6';
 export type TournamentGender = 'male' | 'female' | 'mixed';
 export type TournamentStatus = 'draft' | 'open' | 'full' | 'ongoing' | 'finished' | 'cancelled';
 export type TeamLevel = 'beginner' | 'intermediate' | 'advanced';
+export type PaymentMethod = 'onsite' | 'online' | 'both';
+
 
 export interface Profile {
   id: string;
@@ -41,10 +43,10 @@ export interface Tournament {
   id: string;
   club_id: string;
   title: string;
-  description?: string;
+  description: string | null;
   tournament_date: string;
   start_time: string;
-  end_time?: string;
+  end_time: string | null;
   venue_name: string;
   venue_address: string;
   latitude: number;
@@ -56,13 +58,14 @@ export interface Tournament {
   max_teams: number;
   current_teams: number;
   status: TournamentStatus;
-  payment_method: string;
-  registration_deadline?: string;
+  payment_method: PaymentMethod; 
+  registration_deadline: string;
   created_at: string;
   updated_at: string;
+
   // Relations
-  clubs?: Club;
-  distance_km?: number;
+  clubs: Club;
+  registrations: Registration[];
 }
 
 export interface Team {
@@ -91,7 +94,7 @@ export interface Registration {
   tournament_id: string;
   team_id: string;
   registered_at: string;
-  payment_status: 'pending' | 'paid' | 'refunded';
+  payment_status: PaymentStatus;
   amount_paid?: number;
   is_confirmed: boolean;
   pool_number?: number;
@@ -99,6 +102,9 @@ export interface Registration {
   tournaments?: Tournament;
   teams?: Team;
 }
+
+export type PaymentStatus = 'pending' | 'paid' | 'refunded';
+
 
 export interface Team {
   id: string;
@@ -135,4 +141,81 @@ export interface UpdateTeamData {
   team_name?: string;
   team_level?: TeamLevel;
   avatar_url?: string;
+}
+
+// Basé sur la table `matches`
+export type MatchType = 'pool' | 'round_16' | 'quarter' | 'semi' | 'final' | 'third_place';
+export type MatchStatus = 'scheduled' | 'ongoing' | 'finished' | 'cancelled';
+
+
+export interface Match {
+  id: string;
+  tournament_id: string;
+  match_type: MatchType;
+  round_number: number | null;
+  match_number: number | null;
+  court_number: string | null;
+  pool_name: string | null;
+  scheduled_time: string | null;
+  status: MatchStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+
+  // Relations
+  match_teams?: MatchTeam[];
+}
+
+// Basé sur la table `match_teams`
+export type MatchSide = 'team_a' | 'team_b';
+
+export interface MatchTeam {
+  id: string;
+  match_id: string;
+  team_id: string;
+  side: MatchSide;
+  score_set1: number | null;
+  score_set2: number | null;
+  score_set3: number | null;
+  final_score: number;
+  is_winner: boolean;
+}
+
+// Basé sur la table `notifications`
+export type NotificationType =
+  | 'tournament_reminder'
+  | 'new_tournament'
+  | 'result'
+  | 'cancellation'
+  | 'payment_confirmed'
+  | 'team_invite';
+
+export interface Notification {
+  id: string;
+  user_id: string;
+  notification_type: NotificationType;
+  title: string;
+  message: string;
+  is_read: boolean;
+  metadata: Record<string, any>;
+  created_at: string;
+}
+
+// ─── Filtres pour la recherche de tournois ─────────────────────────────────
+export interface TournamentFilters {
+  type?: TournamentType;
+  minDate?: string;
+  maxDate?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  gender?: TournamentGender;
+  maxDistance?: number;
+  userLatitude?: number;
+  userLongitude?: number;
+}
+
+// ─── Données nécessaires pour s'inscrire à un tournoi ───────────────────────
+export interface CreateRegistrationData {
+  tournament_id: string;
+  team_id: string;
 }

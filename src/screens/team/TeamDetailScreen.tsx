@@ -10,82 +10,102 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { 
-  ChevronLeft, 
-  Edit2, 
-  Trash2, 
-  Users, 
-  Trophy, 
-  Award,
-  MoreVertical 
+import {
+  ArrowLeft,
+  Users,
+  Calendar,
+  MapPin,
+  Trophy,
 } from 'lucide-react-native';
-import { teamsService } from '@/services/teams';
-import { useTeamsStore } from '@/stores/teamsStore';
-import { Team } from '@/types';
+import { supabase } from '@/services/supabase';
+import { Team, Registration, Tournament, Match } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
-export default function TeamDetailScreen({ route, navigation }: any) {
-  const { teamId } = route.params;
-  const { removeTeam, updateTeam: updateTeamStore } = useTeamsStore();
-  
-  const [team, setTeam] = useState<Team | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [showMenu, setShowMenu] = useState(false);
+interface TeamMember {
+  id: string;
+  player_name: string;
+}
 
-  const loadTeam = async () => {
-    try {
-      setLoading(true);
-      const data = await teamsService.getTeamById(teamId);
-      setTeam(data);
-    } catch (error: any) {
-      Alert.alert('Erreur', error.message);
-      navigation.goBack();
-    } finally {
-      setLoading(false);
-    }
-  };
+interface TeamPlayer {
+  id: string;
+  player_name: string;
+}
+
+export default function TeamDetailScreen({ route, navigation }: any) {
+  const { teamId, tournamentId } = route.params;
+
+  const [team, setTeam] = useState<Team | null>(null);
+  const [tournament, setTournament] = useState<Tournament | null>(null);
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [matches, setMatches] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadTeam();
-  }, [teamId]);
+    loadTeamDetails();
+  }, []);
 
-  const handleDelete = () => {
-    Alert.alert(
-      'Supprimer l\'équipe',
-      'Êtes-vous sûr de vouloir supprimer cette équipe ? Cette action est irréversible.',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Supprimer',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await teamsService.deleteTeam(teamId);
-              removeTeam(teamId);
-              Alert.alert('Succès', 'Équipe supprimée', [
-                { text: 'OK', onPress: () => navigation.goBack() }
-              ]);
-            } catch (error: any) {
-              Alert.alert('Erreur', error.message);
-            }
-          },
-        },
-      ]
-    );
-  };
+  const loadTeamDetails = async () => {
+    try {
+      // 1. Charger l'équipe
+      const { data: teamData, error: teamError } = await supabase
+        .from('teams')
+        .select('*')
+        .eq('id', teamId)
+        .single();
 
-  const handleEdit = () => {
-    // TODO: Navigation vers écran d'édition
-    Alert.alert('Info', 'Édition d\'équipe (à implémenter en Phase 2)');
-  };
+      if (teamError) throw teamError;
+      setTeam(teamData);
 
-  const getLevelColor = (level?: string) => {
-    switch (level) {
-      case 'beginner': return theme.colors.success;
-      case 'intermediate': return theme.colors.warning;
-      case 'advanced': return theme.colors.error;
-      default: return theme.colors.gray[400];
+      // 2. Charger les membres
+      const { data: playersData, error: playersError } = await supabase
+        .from('team_players')
+        .select('*')
+        .eq('team_id', teamId);
+
+      if (playersError) throw playersError;
+      setMembers(playersData || []);
+
+      // 3. Si on a un tournamentId, charger les infos du tournoi
+      if (tournamentId) {
+        const { data: tournamentData, error: tournamentError } = await supabase
+          .from('tournaments')
+          .select('*')
+          .eq('id', tournamentId)
+          .single();
+
+        if (tournamentError) throw tournamentError;
+        setTournament(tournamentData);
+
+        // 4. Charger les matchs de l'équipe pour ce tournoi
+        const { data: matchesData, error: matchesError } = await supabase
+          .from('match_teams')
+          .select(`
+            *,
+            matches(
+              *,
+              match_teams(
+                *,
+                teams(id, team_name)
+              )
+            )
+          `)
+          .eq('team_id', teamId);
+
+        if (matchesError) throw matchesError;
+
+        // Filtrer les matchs du tournoi actuel
+        const tournamentMatches = matchesData?.filter(
+          (mt: any) => mt.matches.tournament_id === tournamentId
+        ) || [];
+
+        setMatches(tournamentMatches);
+      }
+    } catch (error: any) {
+      console.error('Erreur chargement équipe:', error);
+      Alert.alert('Erreur', 'Impossible de charger les détails de l\'équipe');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -98,6 +118,35 @@ export default function TeamDetailScreen({ route, navigation }: any) {
     }
   };
 
+  const getLevelColor = (level?: string) => {
+    switch (level) {
+      case 'beginner': return '#10B981';
+      case 'intermediate': return '#F59E0B';
+      case 'advanced': return '#EF4444';
+      default: return theme.colors.gray[400];
+    }
+  };
+
+  const getMatchStatusLabel = (status: string) => {
+    switch (status) {
+      case 'scheduled': return 'À venir';
+      case 'ongoing': return 'En cours';
+      case 'finished': return 'Terminé';
+      case 'cancelled': return 'Annulé';
+      default: return status;
+    }
+  };
+
+  const getMatchStatusColor = (status: string) => {
+    switch (status) {
+      case 'scheduled': return theme.colors.info;
+      case 'ongoing': return theme.colors.warning;
+      case 'finished': return theme.colors.success;
+      case 'cancelled': return theme.colors.gray[400];
+      default: return theme.colors.gray[400];
+    }
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={[commonStyles.container, commonStyles.center]}>
@@ -107,130 +156,157 @@ export default function TeamDetailScreen({ route, navigation }: any) {
   }
 
   if (!team) {
-    return null;
+    return (
+      <SafeAreaView style={[commonStyles.container, commonStyles.center]}>
+        <Text style={styles.errorText}>Équipe introuvable</Text>
+      </SafeAreaView>
+    );
   }
 
   return (
     <SafeAreaView style={commonStyles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <ChevronLeft size={24} color={theme.colors.gray[700]} />
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <ArrowLeft size={24} color={theme.colors.gray[900]} />
         </TouchableOpacity>
-        <Text style={commonStyles.subtitle}>Détail Équipe</Text>
-        <TouchableOpacity onPress={() => setShowMenu(!showMenu)}>
-          <MoreVertical size={24} color={theme.colors.gray[700]} />
-        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Mon Équipe</Text>
+        <View style={{ width: 40 }} />
       </View>
 
-      {/* Menu Actions */}
-      {showMenu && (
-        <View style={styles.menu}>
-          <TouchableOpacity 
-            style={styles.menuItem}
-            onPress={() => {
-              setShowMenu(false);
-              handleEdit();
-            }}
-          >
-            <Edit2 size={20} color={theme.colors.primary} />
-            <Text style={styles.menuText}>Modifier</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.menuItem}
-            onPress={() => {
-              setShowMenu(false);
-              handleDelete();
-            }}
-          >
-            <Trash2 size={20} color={theme.colors.error} />
-            <Text style={[styles.menuText, { color: theme.colors.error }]}>
-              Supprimer
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      <ScrollView contentContainerStyle={styles.content}>
-        {/* Avatar + Nom */}
-        <View style={[styles.card, commonStyles.shadowMd]}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Infos équipe */}
+        <View style={styles.heroSection}>
           <View style={styles.avatarContainer}>
             <Text style={styles.avatarText}>
               {team.team_name.charAt(0).toUpperCase()}
             </Text>
           </View>
           <Text style={styles.teamName}>{team.team_name}</Text>
-          <View style={[styles.levelBadge, { backgroundColor: getLevelColor(team.team_level) }]}>
-            <Text style={styles.levelText}>{getLevelLabel(team.team_level)}</Text>
-          </View>
-        </View>
-
-        {/* Statistiques */}
-        <View style={[styles.card, commonStyles.shadowMd]}>
-          <Text style={styles.cardTitle}>Statistiques</Text>
-          <View style={styles.statsGrid}>
-            <View style={styles.statItem}>
-              <View style={[styles.statIcon, { backgroundColor: theme.colors.info + '20' }]}>
-                <Users size={24} color={theme.colors.info} />
-              </View>
-              <Text style={styles.statValue}>{team.team_members?.length || 1}</Text>
-              <Text style={styles.statLabel}>Joueurs</Text>
+          {team.team_level && (
+            <View style={[styles.levelBadge, { backgroundColor: getLevelColor(team.team_level) }]}>
+              <Text style={styles.levelText}>{getLevelLabel(team.team_level)}</Text>
             </View>
-            
-            <View style={styles.statItem}>
-              <View style={[styles.statIcon, { backgroundColor: theme.colors.warning + '20' }]}>
-                <Trophy size={24} color={theme.colors.warning} />
-              </View>
-              <Text style={styles.statValue}>{team.tournaments_played}</Text>
-              <Text style={styles.statLabel}>Tournois</Text>
-            </View>
-            
-            <View style={styles.statItem}>
-              <View style={[styles.statIcon, { backgroundColor: theme.colors.success + '20' }]}>
-                <Award size={24} color={theme.colors.success} />
-              </View>
-              <Text style={styles.statValue}>{team.tournaments_won}</Text>
-              <Text style={styles.statLabel}>Victoires</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Membres */}
-        <View style={[styles.card, commonStyles.shadowMd]}>
-          <Text style={styles.cardTitle}>Membres</Text>
-          {team.team_members && team.team_members.length > 0 ? (
-            team.team_members.map((member, index) => (
-              <View key={member.id} style={styles.memberItem}>
-                <View style={styles.memberAvatar}>
-                  <Text style={styles.memberAvatarText}>
-                    {index + 1}
-                  </Text>
-                </View>
-                <View style={styles.memberInfo}>
-                  <Text style={styles.memberName}>
-                    {member.role === 'captain' ? '👑 Capitaine' : `Joueur ${index + 1}`}
-                  </Text>
-                  <Text style={styles.memberRole}>
-                    {member.role === 'captain' ? 'C\'est vous !' : 'Membre'}
-                  </Text>
-                </View>
-              </View>
-            ))
-          ) : (
-            <Text style={styles.emptyText}>Aucun membre</Text>
           )}
         </View>
 
-        {/* Historique (placeholder) */}
-        <View style={[styles.card, commonStyles.shadowMd]}>
-          <Text style={styles.cardTitle}>Historique des tournois</Text>
-          <View style={[commonStyles.center, { paddingVertical: theme.spacing.xl }]}>
-            <Text style={styles.emptyEmoji}>🏆</Text>
-            <Text style={styles.emptyText}>
-              Aucun tournoi joué pour l'instant
-            </Text>
+        {/* Tournoi */}
+        {tournament && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>🏐 Tournoi</Text>
+            <View style={styles.tournamentCard}>
+              <Text style={styles.tournamentTitle}>{tournament.title}</Text>
+              <View style={styles.tournamentInfo}>
+                <Calendar size={16} color={theme.colors.gray[600]} />
+                <Text style={styles.tournamentText}>
+                  {new Date(tournament.tournament_date).toLocaleDateString('fr-FR', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  })}
+                </Text>
+              </View>
+              <View style={styles.tournamentInfo}>
+                <MapPin size={16} color={theme.colors.gray[600]} />
+                <Text style={styles.tournamentText}>{tournament.venue_name}</Text>
+              </View>
+            </View>
           </View>
+        )}
+
+        {/* Membres */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>
+            👥 Joueurs ({members.length})
+          </Text>
+          {members.length > 0 ? (
+            <View style={styles.membersCard}>
+              {members.map((member, index) => (
+                <View key={member.id} style={styles.memberItem}>
+                  <View style={styles.memberAvatar}>
+                    <Text style={styles.memberAvatarText}>{index + 1}</Text>
+                  </View>
+                  <Text style={styles.memberName}>{member.player_name}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyText}>Aucun joueur enregistré</Text>
+            </View>
+          )}
         </View>
+
+        {/* Matchs */}
+        {tournament && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>
+              🏆 Matchs ({matches.length})
+            </Text>
+            {matches.length > 0 ? (
+              matches.map((matchTeam: any) => {
+                const match = matchTeam.matches;
+                const allTeams = match.match_teams;
+                const opponent = allTeams.find((mt: any) => mt.team_id !== teamId);
+                const myTeam = allTeams.find((mt: any) => mt.team_id === teamId);
+
+                return (
+                  <View key={match.id} style={styles.matchCard}>
+                    <View style={styles.matchHeader}>
+                      <Text style={styles.matchType}>
+                        {match.match_type === 'pool' ? 'Phase de poules' :
+                          match.match_type === 'quarter' ? 'Quart de finale' :
+                            match.match_type === 'semi' ? 'Demi-finale' :
+                              match.match_type === 'final' ? 'Finale' : 'Match'}
+                      </Text>
+                      <View style={[styles.statusBadge, { backgroundColor: getMatchStatusColor(match.status) + '20' }]}>
+                        <Text style={[styles.statusText, { color: getMatchStatusColor(match.status) }]}>
+                          {getMatchStatusLabel(match.status)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.matchTeams}>
+                      <Text style={styles.matchTeamName}>{team.team_name}</Text>
+                      <Text style={styles.matchVs}>vs</Text>
+                      <Text style={styles.matchTeamName}>
+                        {opponent?.teams?.team_name || 'Adversaire'}
+                      </Text>
+                    </View>
+
+                    {match.status === 'finished' && (
+                      <View style={styles.matchScore}>
+                        <Text style={[styles.scoreText, myTeam?.is_winner && styles.scoreWinner]}>
+                          {myTeam?.final_score || 0}
+                        </Text>
+                        <Text style={styles.scoreSeparator}>-</Text>
+                        <Text style={[styles.scoreText, opponent?.is_winner && styles.scoreWinner]}>
+                          {opponent?.final_score || 0}
+                        </Text>
+                      </View>
+                    )}
+
+                    {match.scheduled_time && match.status === 'scheduled' && (
+                      <Text style={styles.matchTime}>
+                        ⏰ {new Date(match.scheduled_time).toLocaleTimeString('fr-FR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </Text>
+                    )}
+                  </View>
+                );
+              })
+            ) : (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyEmoji}>🎾</Text>
+                <Text style={styles.emptyText}>Aucun match programmé</Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -245,45 +321,33 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.gray[200],
-  },
-  menu: {
-    position: 'absolute',
-    top: 60,
-    right: theme.spacing.lg,
     backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.sm,
-    zIndex: 1000,
-    ...commonStyles.shadowLg,
   },
-  menuItem: {
-    flexDirection: 'row',
+  backButton: {
+    padding: 4,
+    width: 40,
+  },
+  headerTitle: {
+    fontSize: theme.fontSize.lg,
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.gray[900],
+  },
+
+  // Hero
+  heroSection: {
     alignItems: 'center',
-    gap: theme.spacing.sm,
-    paddingVertical: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.md,
-  },
-  menuText: {
-    fontSize: theme.fontSize.md,
-    fontWeight: theme.fontWeight.medium,
-  },
-  content: {
-    padding: theme.spacing.lg,
-  },
-  card: {
+    padding: theme.spacing.xl,
     backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.lg,
-    padding: theme.spacing.lg,
-    marginBottom: theme.spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.gray[100],
   },
   avatarContainer: {
     width: 100,
     height: 100,
-    borderRadius: theme.borderRadius.full,
+    borderRadius: 50,
     backgroundColor: theme.colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    alignSelf: 'center',
     marginBottom: theme.spacing.md,
   },
   avatarText: {
@@ -295,13 +359,11 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.xxl,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.gray[900],
-    textAlign: 'center',
     marginBottom: theme.spacing.sm,
   },
   levelBadge: {
-    alignSelf: 'center',
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
+    paddingVertical: 4,
     borderRadius: theme.borderRadius.full,
   },
   levelText: {
@@ -309,48 +371,63 @@ const styles = StyleSheet.create({
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.white,
   },
-  cardTitle: {
+
+  // Sections
+  section: {
+    padding: theme.spacing.lg,
+  },
+  sectionTitle: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.gray[900],
+    marginBottom: theme.spacing.sm,
+  },
+
+  // Tournament card
+  tournamentCard: {
+    backgroundColor: theme.colors.gray[100],
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[200],
+  },
+  tournamentTitle: {
     fontSize: theme.fontSize.lg,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.gray[900],
-    marginBottom: theme.spacing.md,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  statItem: {
-    alignItems: 'center',
-  },
-  statIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: theme.borderRadius.full,
-    justifyContent: 'center',
-    alignItems: 'center',
     marginBottom: theme.spacing.sm,
   },
-  statValue: {
-    fontSize: theme.fontSize.xl,
-    fontWeight: theme.fontWeight.bold,
-    color: theme.colors.gray[900],
+  tournamentInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    marginTop: 4,
   },
-  statLabel: {
+  tournamentText: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.gray[600],
+  },
+
+  // Members
+  membersCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: theme.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[200],
+    overflow: 'hidden',
   },
   memberItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: theme.spacing.md,
+    padding: theme.spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.gray[100],
   },
   memberAvatar: {
     width: 40,
     height: 40,
-    borderRadius: theme.borderRadius.full,
-    backgroundColor: theme.colors.gray[200],
+    borderRadius: 20,
+    backgroundColor: theme.colors.primary + '20',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: theme.spacing.md,
@@ -358,19 +435,90 @@ const styles = StyleSheet.create({
   memberAvatarText: {
     fontSize: theme.fontSize.md,
     fontWeight: theme.fontWeight.bold,
-    color: theme.colors.gray[700],
-  },
-  memberInfo: {
-    flex: 1,
+    color: theme.colors.primary,
   },
   memberName: {
+    fontSize: theme.fontSize.md,
+    color: theme.colors.gray[900],
+  },
+
+  // Matches
+  matchCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing.md,
+    marginBottom: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[200],
+  },
+  matchHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing.sm,
+  },
+  matchType: {
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.gray[700],
+  },
+  statusBadge: {
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 2,
+    borderRadius: theme.borderRadius.sm,
+  },
+  statusText: {
+    fontSize: theme.fontSize.xs,
+    fontWeight: theme.fontWeight.semibold,
+  },
+  matchTeams: {
+    alignItems: 'center',
+    marginVertical: theme.spacing.sm,
+  },
+  matchTeamName: {
     fontSize: theme.fontSize.md,
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.gray[900],
   },
-  memberRole: {
+  matchVs: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.gray[500],
+    marginVertical: 4,
+  },
+  matchScore: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    marginTop: theme.spacing.sm,
+  },
+  scoreText: {
+    fontSize: theme.fontSize.xl,
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.gray[700],
+  },
+  scoreWinner: {
+    color: theme.colors.success,
+  },
+  scoreSeparator: {
+    fontSize: theme.fontSize.lg,
+    color: theme.colors.gray[400],
+  },
+  matchTime: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.gray[600],
+    textAlign: 'center',
+    marginTop: theme.spacing.xs,
+  },
+
+  // Empty states
+  emptyCard: {
+    backgroundColor: theme.colors.gray[100],
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing.xl,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.gray[200],
   },
   emptyEmoji: {
     fontSize: 48,
@@ -380,5 +528,10 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.md,
     color: theme.colors.gray[500],
     textAlign: 'center',
+  },
+
+  errorText: {
+    fontSize: theme.fontSize.md,
+    color: theme.colors.gray[600],
   },
 });

@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { X, Plus } from 'lucide-react-native';
+import { ArrowLeft, Plus, X } from 'lucide-react-native'; // ← Changé X en ArrowLeft
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import LevelSelector from '@/components/team/LevelSelector';
@@ -20,23 +20,28 @@ import { useTeamsStore } from '@/stores/teamsStore';
 import { TeamLevel } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
+import { supabase } from '@/services/supabase';
 
-export default function CreateTeamScreen({ navigation }: any) {
+export default function CreateTeamScreen({ navigation, route }: any) {
   const { addTeam } = useTeamsStore();
-  
+
+  const tournamentId = route.params?.tournamentId;
+  const tournamentName = route.params?.tournamentName;
+  const cameFromTournament = !!tournamentId;
+
   const [teamName, setTeamName] = useState('');
   const [teamLevel, setTeamLevel] = useState<TeamLevel>('intermediate');
-  const [members, setMembers] = useState(['', '', '', '']); // 4 joueurs par défaut
+  const [members, setMembers] = useState(['', '', '', '']);
   const [loading, setLoading] = useState(false);
 
   const handleAddMember = () => {
-    if (members.length < 10) { // Max 10 joueurs
+    if (members.length < 10) {
       setMembers([...members, '']);
     }
   };
 
   const handleRemoveMember = (index: number) => {
-    if (members.length > 1) { // Min 1 joueur
+    if (members.length > 1) {
       setMembers(members.filter((_, i) => i !== index));
     }
   };
@@ -58,7 +63,6 @@ export default function CreateTeamScreen({ navigation }: any) {
       return false;
     }
 
-    // Au moins 1 membre avec un nom
     const validMembers = members.filter(m => m.trim());
     if (validMembers.length === 0) {
       Alert.alert('Erreur', 'Ajoutez au moins 1 joueur');
@@ -74,7 +78,7 @@ export default function CreateTeamScreen({ navigation }: any) {
     setLoading(true);
     try {
       const validMembers = members.filter(m => m.trim());
-      
+
       const team = await teamsService.createTeam({
         team_name: teamName,
         team_level: teamLevel,
@@ -82,9 +86,54 @@ export default function CreateTeamScreen({ navigation }: any) {
       });
 
       addTeam(team);
-      Alert.alert('Succès', 'Équipe créée avec succès !', [
-        { text: 'OK', onPress: () => navigation.goBack() }
-      ]);
+
+      if (cameFromTournament) {
+        const { error: regError } = await supabase
+          .from('registrations')
+          .insert({
+            tournament_id: tournamentId,
+            team_id: team.id,
+            payment_status: 'pending',
+            is_confirmed: false,
+          });
+
+        if (regError) throw regError;
+
+        await supabase.rpc('increment_tournament_teams', {
+          tournament_id: tournamentId,
+        });
+
+        Alert.alert(
+          'Succès !',
+          `Équipe "${teamName}" créée et inscrite à "${tournamentName || 'le tournoi'}" !`,
+          [
+            {
+              text: 'OK',
+              onPress: () => {
+                navigation.reset({
+                  index: 0,
+                  routes: [
+                    {
+                      name: 'MainTabs',
+                      state: {
+                        routes: [
+                          { name: 'Home' },
+                          { name: 'MyTournaments' },
+                        ],
+                        index: 1,
+                      },
+                    },
+                  ],
+                });
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert('Succès', 'Équipe créée avec succès !', [
+          { text: 'OK', onPress: () => navigation.goBack() }
+        ]);
+      }
     } catch (error: any) {
       Alert.alert('Erreur', error.message || 'Impossible de créer l\'équipe');
     } finally {
@@ -93,94 +142,103 @@ export default function CreateTeamScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={commonStyles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={{ flex: 1 }}
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <ArrowLeft size={24} color={theme.colors.gray[900]} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Créer une Équipe</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      {/* Banner */}
+      {cameFromTournament && tournamentName && (
+        <View style={styles.tournamentBanner}>
+          <Text style={styles.tournamentBannerText}>
+            🏐 Inscription à : <Text style={styles.tournamentBannerTitle}>{tournamentName}</Text>
+          </Text>
+        </View>
+      )}
+
+      {/* Tout le contenu dans le ScrollView */}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <X size={24} color={theme.colors.gray[700]} />
-          </TouchableOpacity>
-          <Text style={commonStyles.title}>Créer une Équipe</Text>
-          <View style={{ width: 24 }} />
+        {/* Nom de l'équipe */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Informations</Text>
+          <Input
+            label="Nom de l'équipe *"
+            value={teamName}
+            onChangeText={setTeamName}
+            placeholder="Les Smasher"
+          />
         </View>
 
-        <ScrollView 
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Nom de l'équipe */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Informations</Text>
-            <Input
-              label="Nom de l'équipe *"
-              value={teamName}
-              onChangeText={setTeamName}
-              placeholder="Les Smasher"
-            />
-          </View>
+        {/* Niveau */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Niveau</Text>
+          <LevelSelector
+            selectedLevel={teamLevel}
+            onSelect={setTeamLevel}
+          />
+        </View>
 
-          {/* Niveau */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Niveau</Text>
-            <LevelSelector
-              selectedLevel={teamLevel}
-              onSelect={setTeamLevel}
-            />
-          </View>
-
-          {/* Membres */}
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>
-                Joueurs ({members.filter(m => m.trim()).length})
-              </Text>
-              <TouchableOpacity
-                onPress={handleAddMember}
-                style={styles.addButton}
-              >
-                <Plus size={20} color={theme.colors.primary} />
-                <Text style={styles.addButtonText}>Ajouter</Text>
-              </TouchableOpacity>
-            </View>
-            
-            <Text style={styles.helperText}>
-              Vous pouvez ajouter le nom de vos coéquipiers
+        {/* Membres */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>
+              Joueurs ({members.filter(m => m.trim()).length})
             </Text>
-
-            {members.map((member, index) => (
-              <View key={index} style={styles.memberRow}>
-                <View style={{ flex: 1 }}>
-                  <Input
-                    value={member}
-                    onChangeText={(text) => updateMember(index, text)}
-                    placeholder={`Joueur ${index + 1}`}
-                  />
-                </View>
-                {members.length > 1 && (
-                  <TouchableOpacity
-                    onPress={() => handleRemoveMember(index)}
-                    style={styles.removeButton}
-                  >
-                    <X size={20} color={theme.colors.error} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))}
+            <TouchableOpacity
+              onPress={handleAddMember}
+              style={styles.addButton}
+            >
+              <Plus size={20} color={theme.colors.primary} />
+              <Text style={styles.addButtonText}>Ajouter</Text>
+            </TouchableOpacity>
           </View>
-        </ScrollView>
 
-        {/* Bouton Créer */}
-        <View style={styles.footer}>
+          <Text style={styles.helperText}>
+            Vous pouvez ajouter le nom de vos coéquipiers
+          </Text>
+
+          {members.map((member, index) => (
+            <View key={index} style={styles.memberRow}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  value={member}
+                  onChangeText={(text) => updateMember(index, text)}
+                  placeholder={`Joueur ${index + 1}`}
+                />
+              </View>
+              {members.length > 1 && (
+                <TouchableOpacity
+                  onPress={() => handleRemoveMember(index)}
+                  style={styles.removeButton}
+                >
+                  <X size={20} color={theme.colors.error} />
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
+        </View>
+
+        {/* Bouton dans le ScrollView (pas fixe) */}
+        <View style={styles.buttonContainer}>
           <Button
-            title="Créer l'équipe"
+            title={cameFromTournament ? "Créer et S'inscrire" : "Créer l'équipe"}
             onPress={handleCreateTeam}
             loading={loading}
           />
         </View>
-      </KeyboardAvoidingView>
+
+        {/* Spacer pour la safe area en bas */}
+        <View style={{ height: 40 }} />
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -188,12 +246,36 @@ export default function CreateTeamScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.md,
+    backgroundColor: theme.colors.white,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.gray[200],
+  },
+  backButton: {
+    padding: 4,
+    width: 40,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: theme.colors.gray[900],
+  },
+  tournamentBanner: {
+    backgroundColor: `${theme.colors.primary}12`, // ← Template literal
+    borderBottomWidth: 1,
+    borderBottomColor: `${theme.colors.primary}30`, // ← Template literal
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.sm,
+  },
+  tournamentBannerText: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.primary,
+  },
+  tournamentBannerTitle: {
+    fontWeight: theme.fontWeight.bold,
   },
   content: {
     padding: theme.spacing.lg,
@@ -228,6 +310,10 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.semibold,
   },
+  buttonContainer: {
+    marginTop: theme.spacing.xl,
+    paddingHorizontal: theme.spacing.lg,
+  },
   memberRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -236,11 +322,5 @@ const styles = StyleSheet.create({
   },
   removeButton: {
     padding: theme.spacing.sm,
-  },
-  footer: {
-    padding: theme.spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.gray[200],
-    backgroundColor: theme.colors.white,
   },
 });

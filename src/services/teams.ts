@@ -49,6 +49,7 @@ export const teamsService = {
   },
 
   // Créer une équipe
+  // Créer une équipe
   async createTeam(teamData: CreateTeamData): Promise<Team> {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Non authentifié');
@@ -77,12 +78,18 @@ export const teamsService = {
 
     if (captainError) throw captainError;
 
-    // 3. Ajouter les autres membres (on stocke juste leur nom pour l'instant)
-    // Note: Dans une vraie app, on rechercherait les users par email
-    // Pour le MVP, on stocke juste des noms fictifs
+    // 3. Ajouter les noms des joueurs dans team_players
     if (teamData.members && teamData.members.length > 0) {
-      // TODO: Implémenter recherche d'utilisateurs par email
-      // Pour l'instant, on ne fait rien (les membres seront ajoutés plus tard)
+      const playersToInsert = teamData.members.map(name => ({
+        team_id: team.id,
+        player_name: name,
+      }));
+
+      const { error: playersError } = await supabase
+        .from('team_players')
+        .insert(playersToInsert);
+
+      if (playersError) throw playersError;
     }
 
     return team;

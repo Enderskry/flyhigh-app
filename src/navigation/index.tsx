@@ -4,6 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Home, Trophy, User } from 'lucide-react-native';
+import { Platform } from 'react-native';
 import { COLORS, SCREEN_NAMES } from '@/utils/constants';
 
 // Screens
@@ -15,7 +16,6 @@ import ProfileScreen from '@/screens/profile/ProfileScreen';
 import CreateTeamScreen from '@/screens/team/CreateTeamScreen';
 import TeamDetailScreen from '@/screens/team/TeamDetailScreen';
 import TournamentDetailScreen from '@/screens/tournament/TournamentDetailScreen';
-
 
 import { useAuthStore } from '@/stores/authStore';
 
@@ -34,8 +34,12 @@ function MainTabs() {
           borderTopWidth: 1,
           borderTopColor: COLORS.gray[200],
           paddingTop: 8,
-          paddingBottom: 8,
-          height: 60,
+          paddingBottom: Platform.OS === 'android' ? 12 : 8, // ← Plus d'espace sur Android
+          height: Platform.OS === 'android' ? 70 : 60, // ← Tab bar plus haute sur Android
+        },
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: '600',
         },
       }}
     >
@@ -87,30 +91,33 @@ export function AppNavigation() {
           <>
             <Stack.Screen name="MainTabs" component={MainTabs} />
 
+            {/* TournamentDetail avec header React Navigation désactivé */}
             <Stack.Screen
               name="TournamentDetail"
               component={TournamentDetailScreen}
               options={{
-                title: 'Détail du tournoi',
-                headerShown: true,
+                headerShown: false, // ← Désactivé car TournamentDetailScreen a son propre header
+                presentation: 'card',
               }}
             />
 
-            {/* Écrans Teams (appelés depuis les tournois uniquement) */}
+            {/* CreateTeam avec header React Navigation désactivé */}
             <Stack.Screen
               name="CreateTeam"
               component={CreateTeamScreen}
               options={{
-                title: 'Créer une Équipe',
-                headerShown: true, // Afficher le header avec bouton retour
+                headerShown: false, // ← Désactivé car CreateTeamScreen a son propre header
+                presentation: 'card',
               }}
             />
+
+            {/* TeamDetail avec header React Navigation désactivé */}
             <Stack.Screen
               name="TeamDetail"
               component={TeamDetailScreen}
               options={{
-                title: 'Mon Équipe',
-                headerShown: true,
+                headerShown: false, // ← Désactivé si TeamDetailScreen a son propre header
+                presentation: 'card',
               }}
             />
           </>

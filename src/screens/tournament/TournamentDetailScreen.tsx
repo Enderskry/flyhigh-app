@@ -11,9 +11,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  ArrowLeft,
   Calendar,
   MapPin,
-  Users,
   DollarSign,
   Clock,
   Trophy,
@@ -21,7 +21,7 @@ import {
   Phone,
   Mail,
 } from 'lucide-react-native';
-import { Tournament } from '@/types/tournament';
+import { Tournament } from '@/types/index';
 import { tournamentsService } from '@/services/tournaments';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -56,10 +56,14 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
       return;
     }
 
-    // Navigation vers CreateTeamScreen avec tournamentId
+    if (tournament.registration_deadline && new Date(tournament.registration_deadline) < new Date()) {
+      Alert.alert('Inscriptions fermées', 'La date limite d\'inscription est dépassée.');
+      return;
+    }
+
     navigation.navigate('CreateTeam', {
       tournamentId: tournament.id,
-      tournamentName: tournament.tournament_name,
+      tournamentName: tournament.title,
     });
   };
 
@@ -90,6 +94,24 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
     }
   };
 
+  const getGenderLabel = (gender: string) => {
+    switch (gender) {
+      case 'male': return 'Masculin';
+      case 'female': return 'Féminin';
+      case 'mixed': return 'Mixte';
+      default: return gender;
+    }
+  };
+
+  const getLevelLabel = (level?: string) => {
+    switch (level) {
+      case 'beginner': return 'Débutant';
+      case 'intermediate': return 'Intermédiaire';
+      case 'advanced': return 'Avancé';
+      default: return level || '';
+    }
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={[commonStyles.container, commonStyles.center]}>
@@ -101,134 +123,187 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   if (!tournament) {
     return (
       <SafeAreaView style={[commonStyles.container, commonStyles.center]}>
-        <Text>Tournoi introuvable</Text>
+        <Text style={styles.errorText}>Tournoi introuvable</Text>
       </SafeAreaView>
     );
   }
 
   const isFull = tournament.current_teams >= tournament.max_teams;
   const spotsLeft = tournament.max_teams - tournament.current_teams;
-  const deadlinePassed = new Date(tournament.registration_deadline) < new Date();
+  const deadlinePassed = tournament.registration_deadline
+    ? new Date(tournament.registration_deadline) < new Date()
+    : false;
+  const canRegister = !isFull && !deadlinePassed;
 
   return (
-    <SafeAreaView style={commonStyles.container}>
-      <ScrollView style={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
+    <SafeAreaView style={commonStyles.container} edges={['top']}>
+      {/* Header custom avec bouton retour */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <ArrowLeft size={24} color={theme.colors.gray[900]} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Détail du tournoi</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        {/* Type + Titre + Tags */}
+        <View style={styles.heroSection}>
           <View style={[styles.typeBadge, { backgroundColor: getTypeColor(tournament.tournament_type) }]}>
             <Text style={styles.typeText}>
-              {getTypeEmoji(tournament.tournament_type)} {getTypeLabel(tournament.tournament_type)} - {tournament.format}
+              {getTypeEmoji(tournament.tournament_type)} {getTypeLabel(tournament.tournament_type)}
             </Text>
           </View>
           <Text style={styles.title}>{tournament.title}</Text>
-        </View>
-
-        {/* Infos principales */}
-        <View style={styles.section}>
-          <View style={styles.infoRow}>
-            <View style={styles.iconContainer}>
-              <Calendar size={20} color={theme.colors.primary} />
+          <View style={styles.tagsRow}>
+            <View style={styles.tag}>
+              <Text style={styles.tagText}>{tournament.format}</Text>
             </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Date du tournoi</Text>
-              <Text style={styles.infoValue}>
-                {new Date(tournament.tournament_date).toLocaleDateString('fr-FR', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </Text>
-              <Text style={styles.infoSubValue}>
-                De {tournament.start_time.slice(0, 5)} à {tournament.end_time?.slice(0, 5) || ''}
-              </Text>
+            <View style={styles.tag}>
+              <Text style={styles.tagText}>{getGenderLabel(tournament.gender)}</Text>
             </View>
-          </View>
-
-          <View style={styles.infoRow}>
-            <View style={styles.iconContainer}>
-              <Clock size={20} color={theme.colors.primary} />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Limite d'inscription</Text>
-              <Text style={[styles.infoValue, deadlinePassed && styles.infoValueError]}>
-                {new Date(tournament.registration_deadline).toLocaleDateString('fr-FR', {
-                  day: 'numeric',
-                  month: 'long',
-                })}
-                {deadlinePassed && ' (Dépassée)'}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.infoRow}>
-            <View style={styles.iconContainer}>
-              <MapPin size={20} color={theme.colors.primary} />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Lieu</Text>
-              <Text style={styles.infoValue}>{tournament.venue_name}</Text>
-              <Text style={styles.infoSubValue}>
-                {tournament.venue_address}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.infoRow}>
-            <View style={styles.iconContainer}>
-              <DollarSign size={20} color={theme.colors.primary} />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Prix par équipe</Text>
-              <Text style={styles.infoValue}>{tournament.price}€</Text>
-            </View>
-          </View>
-
-          <View style={styles.infoRow}>
-            <View style={styles.iconContainer}>
-              <Trophy size={20} color={theme.colors.primary} />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Places disponibles</Text>
-              <Text style={[styles.infoValue, isFull && styles.infoValueError]}>
-                {tournament.current_teams} / {tournament.max_teams} équipes
-              </Text>
-              {!isFull && (
-                <Text style={styles.infoSubValue}>
-                  {spotsLeft} place{spotsLeft > 1 ? 's' : ''} restante{spotsLeft > 1 ? 's' : ''}
-                </Text>
-              )}
-            </View>
+            {isFull && (
+              <View style={[styles.tag, styles.tagFull]}>
+                <Text style={[styles.tagText, styles.tagFullText]}>COMPLET</Text>
+              </View>
+            )}
           </View>
         </View>
 
         {/* Description */}
         {tournament.description && (
           <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Info size={20} color={theme.colors.gray[700]} />
-              <Text style={styles.sectionTitle}>Description</Text>
-            </View>
             <Text style={styles.description}>{tournament.description}</Text>
           </View>
         )}
 
+        {/* Infos principales */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>📋 Informations</Text>
+
+          <View style={styles.infoCard}>
+            {/* Date */}
+            <View style={styles.infoRow}>
+              <View style={styles.iconBox}>
+                <Calendar size={20} color={theme.colors.primary} />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={styles.infoLabel}>Date</Text>
+                <Text style={styles.infoValue}>
+                  {new Date(tournament.tournament_date).toLocaleDateString('fr-FR', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  })}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.infoDivider} />
+
+            {/* Horaires */}
+            <View style={styles.infoRow}>
+              <View style={styles.iconBox}>
+                <Clock size={20} color={theme.colors.primary} />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={styles.infoLabel}>Horaires</Text>
+                <Text style={styles.infoValue}>
+                  {tournament.start_time.slice(0, 5)}
+                  {tournament.end_time ? ` – ${tournament.end_time.slice(0, 5)}` : ''}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.infoDivider} />
+
+            {/* Lieu */}
+            <View style={styles.infoRow}>
+              <View style={styles.iconBox}>
+                <MapPin size={20} color={theme.colors.primary} />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={styles.infoLabel}>Lieu</Text>
+                <Text style={styles.infoValue}>{tournament.venue_name}</Text>
+                <Text style={styles.infoSub}>{tournament.venue_address}</Text>
+              </View>
+            </View>
+
+            <View style={styles.infoDivider} />
+
+            {/* Prix */}
+            <View style={styles.infoRow}>
+              <View style={styles.iconBox}>
+                <DollarSign size={20} color={theme.colors.primary} />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={styles.infoLabel}>Prix par équipe</Text>
+                <Text style={styles.infoValue}>{tournament.price}€</Text>
+              </View>
+            </View>
+
+            <View style={styles.infoDivider} />
+
+            {/* Places */}
+            <View style={styles.infoRow}>
+              <View style={styles.iconBox}>
+                <Trophy size={20} color={isFull ? theme.colors.error : theme.colors.primary} />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={styles.infoLabel}>Places</Text>
+                <Text style={[styles.infoValue, isFull && styles.infoValueError]}>
+                  {tournament.current_teams} / {tournament.max_teams} équipes
+                </Text>
+                {!isFull && (
+                  <Text style={styles.infoSub}>
+                    {spotsLeft} place{spotsLeft > 1 ? 's' : ''} restante{spotsLeft > 1 ? 's' : ''}
+                  </Text>
+                )}
+              </View>
+            </View>
+
+            {/* Deadline */}
+            {tournament.registration_deadline && (
+              <>
+                <View style={styles.infoDivider} />
+                <View style={styles.infoRow}>
+                  <View style={styles.iconBox}>
+                    <Clock size={20} color={deadlinePassed ? theme.colors.error : theme.colors.primary} />
+                  </View>
+                  <View style={styles.infoContent}>
+                    <Text style={styles.infoLabel}>Limite d'inscription</Text>
+                    <Text style={[styles.infoValue, deadlinePassed && styles.infoValueError]}>
+                      {new Date(tournament.registration_deadline).toLocaleDateString('fr-FR', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })}
+                      {deadlinePassed ? ' (Dépassée ⚠️)' : ''}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+
         {/* Organisateur */}
-        {tournament.club && (
+        {tournament.clubs && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Organisateur</Text>
+            <Text style={styles.sectionTitle}>🏢 Organisateur</Text>
             <View style={styles.clubCard}>
-              <Text style={styles.clubName}>{tournament.club.club_name}</Text>
-              {tournament.club.contact_email && (
+              <Text style={styles.clubName}>{tournament.clubs.club_name}</Text>
+              {tournament.clubs.contact_email && (
                 <View style={styles.contactRow}>
-                  <Mail size={16} color={theme.colors.gray[600]} />
-                  <Text style={styles.contactText}>{tournament.club.contact_email}</Text>
+                  <Mail size={16} color={theme.colors.gray[500]} />
+                  <Text style={styles.contactText}>{tournament.clubs.contact_email}</Text>
                 </View>
               )}
-              {tournament.club.contact_phone && (
+              {tournament.clubs.contact_phone && (
                 <View style={styles.contactRow}>
-                  <Phone size={16} color={theme.colors.gray[600]} />
-                  <Text style={styles.contactText}>{tournament.club.contact_phone}</Text>
+                  <Phone size={16} color={theme.colors.gray[500]} />
+                  <Text style={styles.contactText}>{tournament.clubs.contact_phone}</Text>
                 </View>
               )}
             </View>
@@ -239,39 +314,39 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
         {tournament.registrations && tournament.registrations.length > 0 && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>
-              Équipes inscrites ({tournament.registrations.length})
+              👥 Équipes inscrites ({tournament.registrations.length})
             </Text>
-            {tournament.registrations.map((reg: any) => (
+            {tournament.registrations.map((reg) => (
               <View key={reg.id} style={styles.teamItem}>
-                <Text style={styles.teamName}>{reg.team?.team_name || 'Équipe sans nom'}</Text>
-                <View style={styles.levelBadge}>
-                  <Text style={styles.levelText}>{reg.team?.team_level}</Text>
-                </View>
+                <Text style={styles.teamName}>{reg.teams?.team_name || 'Équipe sans nom'}</Text>
+                {reg.teams?.team_level && (
+                  <View style={styles.levelBadge}>
+                    <Text style={styles.levelText}>{getLevelLabel(reg.teams.team_level)}</Text>
+                  </View>
+                )}
               </View>
             ))}
           </View>
         )}
 
+        {/* Spacer pour le bouton fixe */}
         <View style={{ height: 100 }} />
       </ScrollView>
 
-      {/* Bouton d'inscription */}
+      {/* Bouton fixe en bas */}
       <View style={styles.bottomBar}>
         <TouchableOpacity
-          style={[
-            styles.registerButton,
-            (isFull || deadlinePassed) && styles.registerButtonDisabled,
-          ]}
+          style={[styles.registerButton, !canRegister && styles.registerButtonDisabled]}
           onPress={handleRegister}
-          disabled={isFull || deadlinePassed}
+          disabled={!canRegister}
           activeOpacity={0.7}
         >
           <Text style={styles.registerButtonText}>
             {isFull
-              ? 'Tournoi complet'
+              ? '❌ Tournoi complet'
               : deadlinePassed
-              ? 'Inscriptions fermées'
-              : `S'inscrire - ${tournament.price}€`}
+              ? '⏰ Inscriptions fermées'
+              : `S'inscrire – ${tournament.price}€`}
           </Text>
         </TouchableOpacity>
       </View>
@@ -280,18 +355,39 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  // Header
   header: {
-    padding: theme.spacing.lg,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.gray[200],
+    backgroundColor: theme.colors.white,
+  },
+  backButton: {
+    padding: 4,
+    width: 40,
+  },
+  headerTitle: {
+    fontSize: theme.fontSize.lg,
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.gray[900],
+  },
+  scrollView: {
+    flex: 1,
+  },
+
+  // Hero
+  heroSection: {
+    padding: theme.spacing.lg,
+    paddingBottom: theme.spacing.md,
   },
   typeBadge: {
     alignSelf: 'flex-start',
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 4,
     borderRadius: theme.borderRadius.sm,
     marginBottom: theme.spacing.sm,
   },
@@ -304,32 +400,82 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.xxl,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.gray[900],
+    marginBottom: theme.spacing.sm,
   },
+  tagsRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs,
+    flexWrap: 'wrap',
+  },
+  tag: {
+    backgroundColor: theme.colors.gray[100],
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 4,
+    borderRadius: theme.borderRadius.full,
+  },
+  tagText: {
+    fontSize: theme.fontSize.xs,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.gray[700],
+  },
+  tagFull: {
+    backgroundColor: theme.colors.error + '15',
+  },
+  tagFullText: {
+    color: theme.colors.error,
+  },
+
+  // Sections
   section: {
-    padding: theme.spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.gray[100],
+    paddingHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.lg,
+  },
+  sectionTitle: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.gray[900],
+    marginBottom: theme.spacing.sm,
+  },
+  description: {
+    fontSize: theme.fontSize.md,
+    color: theme.colors.gray[700],
+    lineHeight: 24,
+    backgroundColor: theme.colors.gray[100],
+    borderRadius: theme.borderRadius.lg,
+    padding: theme.spacing.md,
+  },
+
+  // Info Card
+  infoCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: theme.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[200],
+    overflow: 'hidden',
   },
   infoRow: {
     flexDirection: 'row',
-    marginBottom: theme.spacing.md,
+    alignItems: 'flex-start',
+    padding: theme.spacing.md,
+    gap: theme.spacing.md,
   },
-  iconContainer: {
+  iconBox: {
     width: 40,
     height: 40,
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.primary + '10',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: theme.spacing.md,
   },
   infoContent: {
     flex: 1,
     justifyContent: 'center',
   },
   infoLabel: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.gray[600],
+    fontSize: theme.fontSize.xs,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.gray[500],
+    textTransform: 'uppercase',
     marginBottom: 2,
   },
   infoValue: {
@@ -340,36 +486,28 @@ const styles = StyleSheet.create({
   infoValueError: {
     color: theme.colors.error,
   },
-  infoSubValue: {
+  infoSub: {
     fontSize: theme.fontSize.sm,
-    color: theme.colors.gray[600],
+    color: theme.colors.gray[500],
     marginTop: 2,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
+  infoDivider: {
+    height: 1,
+    backgroundColor: theme.colors.gray[100],
+    marginHorizontal: theme.spacing.md,
   },
-  sectionTitle: {
-    fontSize: theme.fontSize.lg,
-    fontWeight: theme.fontWeight.bold,
-    color: theme.colors.gray[900],
-    marginBottom: theme.spacing.md,
-  },
-  description: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.gray[700],
-    lineHeight: 24,
-  },
+
+  // Club card
   clubCard: {
-    backgroundColor: theme.colors.gray[50],
+    backgroundColor: theme.colors.gray[100],
     borderRadius: theme.borderRadius.lg,
     padding: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[200],
     gap: theme.spacing.sm,
   },
   clubName: {
-    fontSize: theme.fontSize.lg,
+    fontSize: theme.fontSize.md,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.gray[900],
   },
@@ -380,8 +518,10 @@ const styles = StyleSheet.create({
   },
   contactText: {
     fontSize: theme.fontSize.sm,
-    color: theme.colors.gray[700],
+    color: theme.colors.gray[600],
   },
+
+  // Teams list
   teamItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -393,6 +533,7 @@ const styles = StyleSheet.create({
   teamName: {
     fontSize: theme.fontSize.md,
     color: theme.colors.gray[900],
+    flex: 1,
   },
   levelBadge: {
     backgroundColor: theme.colors.gray[100],
@@ -405,21 +546,19 @@ const styles = StyleSheet.create({
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.gray[700],
   },
+
+  // Bottom bar
   bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     padding: theme.spacing.lg,
+    paddingBottom: theme.spacing.xl,
     backgroundColor: theme.colors.white,
     borderTopWidth: 1,
     borderTopColor: theme.colors.gray[200],
-    ...commonStyles.shadowLg,
   },
   registerButton: {
     backgroundColor: theme.colors.primary,
     borderRadius: theme.borderRadius.lg,
-    paddingVertical: theme.spacing.md,
+    paddingVertical: 16,
     alignItems: 'center',
   },
   registerButtonDisabled: {
@@ -429,5 +568,11 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.lg,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.white,
+  },
+
+  // Error
+  errorText: {
+    fontSize: theme.fontSize.md,
+    color: theme.colors.gray[600],
   },
 });

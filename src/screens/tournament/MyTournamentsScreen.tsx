@@ -14,8 +14,7 @@ import { Calendar, MapPin, Users, Trophy, ChevronRight } from 'lucide-react-nati
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
-// TODO: Créer ce service plus tard
-// import { registrationsService } from '@/services/registrations';
+import { registrationsService } from '@/services/tournaments';
 
 export default function MyTournamentsScreen({ navigation }: any) {
   const [registrations, setRegistrations] = useState<any[]>([]);
@@ -28,12 +27,8 @@ export default function MyTournamentsScreen({ navigation }: any) {
 
   const loadRegistrations = async () => {
     try {
-      // TODO: Appeler l'API Supabase
-      // const data = await registrationsService.getMyRegistrations();
-      // setRegistrations(data);
-      
-      // Mock data pour l'instant
-      setRegistrations([]);
+      const data = await registrationsService.getMyRegistrations();
+      setRegistrations(data);
     } catch (error) {
       console.error('Erreur chargement inscriptions:', error);
     } finally {
@@ -59,7 +54,7 @@ export default function MyTournamentsScreen({ navigation }: any) {
     // Navigation directe vers l'équipe
     navigation.navigate('TeamDetail', {
       teamId: registration.team_id,
-      tournamentId: registration.tournament_id,
+      tournamentId: registration.tournament_id,      
     });
   };
 

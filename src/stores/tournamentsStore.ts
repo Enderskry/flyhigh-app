@@ -1,6 +1,6 @@
 // src/stores/tournamentsStore.ts
 import { create } from 'zustand';
-import { Tournament, TournamentFilters } from '@/types/tournament';
+import { Tournament, TournamentFilters } from '@/types/index';
 import { tournamentsService } from '@/services/tournaments';
 
 interface TournamentsState {
