@@ -272,6 +272,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.lg,
     paddingVertical: theme.spacing.md,
     marginTop: 'auto',
+    marginBottom:  'auto',
     ...commonStyles.shadowSm,
   },
   logoutText: {

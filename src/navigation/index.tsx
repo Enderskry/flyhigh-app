@@ -30,16 +30,13 @@ function MainTabs() {
         tabBarActiveTintColor: COLORS.primary,
         tabBarInactiveTintColor: COLORS.gray[400],
         headerShown: false,
+        tabBarShowLabel: false, 
         tabBarStyle: {
-          borderTopWidth: 1,
-          borderTopColor: COLORS.gray[200],
-          paddingTop: 8,
-          paddingBottom: Platform.OS === 'android' ? 12 : 8, // ← Plus d'espace sur Android
-          height: Platform.OS === 'android' ? 70 : 60, // ← Tab bar plus haute sur Android
+          position: 'absolute', 
         },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: '600',
+        tabBarIconStyle: {
+          height: '100%',
+          width: '100%',
         },
       }}
     >
@@ -47,7 +44,6 @@ function MainTabs() {
         name={SCREEN_NAMES.HOME}
         component={HomeScreen}
         options={{
-          title: 'Accueil',
           tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
         }}
       />
@@ -56,7 +52,6 @@ function MainTabs() {
         name={SCREEN_NAMES.MY_TOURNAMENTS}
         component={MyTournamentsScreen}
         options={{
-          title: 'Mes Tournois',
           tabBarIcon: ({ color, size }) => <Trophy color={color} size={size} />,
         }}
       />
@@ -65,7 +60,6 @@ function MainTabs() {
         name={SCREEN_NAMES.PROFILE}
         component={ProfileScreen}
         options={{
-          title: 'Profil',
           tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
         }}
       />
