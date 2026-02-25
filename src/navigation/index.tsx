@@ -23,6 +23,8 @@ import TournamentDetailScreen from '@/screens/tournament/TournamentDetailScreen'
 // Screens Club
 import ClubHomeScreen from '@/screens/club/ClubHomeScreen';
 import CreateTournamentScreen from '@/screens/club/CreateTournamentScreen';
+import ClubTournamentDetailScreen from '@/screens/club/ClubTournamentDetailScreen';
+
 
 
 import { useAuthStore } from '@/stores/authStore';
@@ -99,7 +101,7 @@ export function AppNavigation() {
         .from('clubs')
         .select('id')
         .eq('user_id', user.id)
-        .single();
+        .maybeSingle();
 
       setIsClub(!!club);
     } catch (error) {
@@ -128,14 +130,15 @@ export function AppNavigation() {
         ) : (
           <>
             {/* Club → ClubTabs, Joueur → MainTabs */}
-            <Stack.Screen 
-              name="Tabs" 
-              component={isClub ? ClubTabs : MainTabs} 
+            <Stack.Screen
+              name="Tabs"
+              component={isClub ? ClubTabs : MainTabs}
             />
 
             <Stack.Screen name="TournamentDetail" component={TournamentDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="CreateTeam" component={CreateTeamScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="TeamDetail" component={TeamDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name="ClubTournamentDetail" component={ClubTournamentDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
           </>
         )}
       </Stack.Navigator>
@@ -145,7 +148,7 @@ export function AppNavigation() {
 // Bottom Tabs CLUB (nouveau)
 function ClubTabs() {
   console.log("CLUBS");
-  
+
   return (
     <Tab.Navigator
       screenOptions={{

@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { AppNavigation } from './src/navigation';
 import { useAuthStore } from './src/stores/authStore';
 import { authService } from './src/services/auth';
+import Toast from 'react-native-toast-message';
 
 export default function App() {
   const { setSession, setProfile, setLoading } = useAuthStore();
@@ -38,6 +39,7 @@ export default function App() {
     <>
       <StatusBar style="auto" />
       <AppNavigation />
+      <Toast />
     </>
   );
 }

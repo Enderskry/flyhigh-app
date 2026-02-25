@@ -67,7 +67,7 @@ export default function MyTournamentsScreen({ navigation }: any) {
       {/* En-tête */}
       <View style={styles.cardHeader}>
         <View style={styles.tournamentInfo}>
-          <Text style={styles.tournamentName}>{item.tournament?.name || 'Tournoi'}</Text>
+          <Text style={styles.tournamentName}>{item.tournament?.title || 'Tournoi'}</Text>
           <View style={styles.typeRow}>
             <View style={[styles.typeBadge, { backgroundColor: getTypeColor(item.tournament?.type) }]}>
               <Text style={styles.typeText}>{getTypeEmoji(item.tournament?.type)} {item.tournament?.type}</Text>

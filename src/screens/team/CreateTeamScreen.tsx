@@ -21,6 +21,7 @@ import { TeamLevel } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { supabase } from '@/services/supabase';
+import Toast from 'react-native-toast-message';
 
 export default function CreateTeamScreen({ navigation, route }: any) {
   const { addTeam } = useTeamsStore();
@@ -94,7 +95,7 @@ export default function CreateTeamScreen({ navigation, route }: any) {
             tournament_id: tournamentId,
             team_id: team.id,
             payment_status: 'pending',
-            is_confirmed: false,
+            is_confirmed: true,
           });
 
         if (regError) throw regError;
@@ -103,39 +104,52 @@ export default function CreateTeamScreen({ navigation, route }: any) {
           tournament_id: tournamentId,
         });
 
-        Alert.alert(
-          'Succès !',
-          `Équipe "${teamName}" créée et inscrite à "${tournamentName || 'le tournoi'}" !`,
-          [
+        // Toast au lieu d'Alert
+        Toast.show({
+          type: 'success',
+          text1: 'Équipe créée ! 🎉',
+          text2: `"${teamName}" inscrite à ${tournamentName || 'le tournoi'}`,
+          position: 'top',
+          visibilityTime: 3000,
+        });
+
+        // Navigation
+        navigation.reset({
+          index: 0,
+          routes: [
             {
-              text: 'OK',
-              onPress: () => {
-                navigation.reset({
-                  index: 0,
-                  routes: [
-                    {
-                      name: 'MainTabs',
-                      state: {
-                        routes: [
-                          { name: 'Home' },
-                          { name: 'MyTournaments' },
-                        ],
-                        index: 1,
-                      },
-                    },
-                  ],
-                });
+              name: 'Tabs',
+              state: {
+                routes: [
+                  { name: 'Home' },
+                  { name: 'MyTournaments' },
+                ],
+                index: 1,
               },
             },
-          ]
-        );
+          ],
+        });
       } else {
-        Alert.alert('Succès', 'Équipe créée avec succès !', [
-          { text: 'OK', onPress: () => navigation.goBack() }
-        ]);
+        // Toast pour création simple
+        Toast.show({
+          type: 'success',
+          text1: 'Équipe créée ! ✅',
+          text2: `"${teamName}" a été créée avec succès`,
+          position: 'top',
+          visibilityTime: 2000,
+        });
+
+        navigation.goBack();
       }
     } catch (error: any) {
-      Alert.alert('Erreur', error.message || 'Impossible de créer l\'équipe');
+      // Toast pour erreur
+      Toast.show({
+        type: 'error',
+        text1: 'Erreur',
+        text2: error.message || 'Impossible de créer l\'équipe',
+        position: 'top',
+        visibilityTime: 4000,
+      });
     } finally {
       setLoading(false);
     }
