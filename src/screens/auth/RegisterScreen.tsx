@@ -20,14 +20,22 @@ import { UserType } from '@/types';
 export default function RegisterScreen({ navigation }: any) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  
+  // Champs joueur
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  
+  // Champs club
+  const [clubName, setClubName] = useState('');
+  const [city, setCity] = useState('');
+  
   const [userType, setUserType] = useState<UserType>('player');
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async () => {
-    if (!email || !password || !firstName || !lastName) {
-      Alert.alert('Erreur', 'Veuillez remplir tous les champs');
+    // Validation commune
+    if (!email || !password) {
+      Alert.alert('Erreur', 'Email et mot de passe sont obligatoires');
       return;
     }
 
@@ -36,13 +44,26 @@ export default function RegisterScreen({ navigation }: any) {
       return;
     }
 
+    // Validation selon le type
+    if (userType === 'player') {
+      if (!firstName || !lastName) {
+        Alert.alert('Erreur', 'Prénom et nom sont obligatoires');
+        return;
+      }
+    } else {
+      if (!clubName || !city) {
+        Alert.alert('Erreur', 'Nom du club et ville sont obligatoires');
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       await authService.signUp({
         email,
         password,
-        firstName,
-        lastName,
+        firstName: userType === 'player' ? firstName : clubName, // Nom du club dans firstName si club
+        lastName: userType === 'player' ? lastName : city, // Ville dans lastName si club
         userType,
       });
       Alert.alert('Succès', 'Compte créé avec succès !');
@@ -63,7 +84,11 @@ export default function RegisterScreen({ navigation }: any) {
           <View style={styles.header}>
             <Text style={styles.logo}>🏐</Text>
             <Text style={styles.title}>Créer un compte</Text>
-            <Text style={styles.subtitle}>Rejoignez la communauté FlyHigh</Text>
+            <Text style={styles.subtitle}>
+              {userType === 'player' 
+                ? 'Rejoignez la communauté FlyHigh' 
+                : 'Organisez vos tournois'}
+            </Text>
           </View>
 
           <View style={styles.form}>
@@ -107,19 +132,40 @@ export default function RegisterScreen({ navigation }: any) {
               </View>
             </View>
 
-            <Input
-              label="Prénom"
-              value={firstName}
-              onChangeText={setFirstName}
-              placeholder="John"
-            />
+            {/* Champs conditionnels selon le type */}
+            {userType === 'player' ? (
+              <>
+                <Input
+                  label="Prénom"
+                  value={firstName}
+                  onChangeText={setFirstName}
+                  placeholder="John"
+                />
 
-            <Input
-              label="Nom"
-              value={lastName}
-              onChangeText={setLastName}
-              placeholder="Doe"
-            />
+                <Input
+                  label="Nom"
+                  value={lastName}
+                  onChangeText={setLastName}
+                  placeholder="Doe"
+                />
+              </>
+            ) : (
+              <>
+                <Input
+                  label="Nom du club"
+                  value={clubName}
+                  onChangeText={setClubName}
+                  placeholder="Montpellier Volley Club"
+                />
+
+                <Input
+                  label="Ville"
+                  value={city}
+                  onChangeText={setCity}
+                  placeholder="Montpellier"
+                />
+              </>
+            )}
 
             <Input
               label="Email"
@@ -138,7 +184,7 @@ export default function RegisterScreen({ navigation }: any) {
             />
 
             <Button
-              title="Créer mon compte"
+              title={userType === 'player' ? 'Créer mon compte' : 'Créer mon club'}
               onPress={handleRegister}
               loading={loading}
             />
@@ -155,6 +201,7 @@ export default function RegisterScreen({ navigation }: any) {
   );
 }
 
+// Styles identiques (pas de changement)
 const styles = StyleSheet.create({
   container: {
     flex: 1,

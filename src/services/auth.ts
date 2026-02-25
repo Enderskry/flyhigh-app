@@ -4,8 +4,8 @@ import { supabase } from './supabase';
 export interface SignUpData {
   email: string;
   password: string;
-  firstName: string;
-  lastName: string;
+  firstName: string; // ← Contient SOIT prénom (joueur) SOIT nom du club (club)
+  lastName: string; // ← Contient SOIT nom (joueur) SOIT ville (club)
   userType: 'player' | 'club';
 }
 
@@ -19,7 +19,7 @@ export const authService = {
   async signUp(data: SignUpData) {
     const { email, password, firstName, lastName, userType } = data;
     
-    // Créer l'utilisateur dans Auth (le trigger crée automatiquement le profil)
+    // 1. Créer l'utilisateur dans Auth (le trigger crée automatiquement le profil)
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -33,6 +33,34 @@ export const authService = {
     });
 
     if (authError) throw authError;
+    if (!authData.user) throw new Error('Erreur lors de la création du compte');
+
+    // 2. Si c'est un club, créer une entrée dans la table clubs
+    if (userType === 'club') {      
+      const { error: clubError } = await supabase
+        .from('clubs')
+        .insert({
+          user_id: authData.user.id,
+          club_name: firstName,
+          description: 'Nouveau club',
+          address: 'À définir', // L'user pourra modifier ça plus tard
+          city: lastName,
+          postal_code: null,
+          latitude: 43.6108, // Coordonnées par défaut (Montpellier)
+          longitude: 3.8767,
+          contact_email: email,
+          contact_phone: null,
+          social_links: {},
+          is_verified: false,
+        });
+
+      if (clubError) {
+        console.error('Erreur création club:', clubError);
+        // On ne throw pas l'erreur pour ne pas bloquer l'inscription
+        // L'user pourra réessayer de créer son club plus tard
+      }
+    }
+
     return authData;
   },
 

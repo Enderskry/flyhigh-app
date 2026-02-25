@@ -3,11 +3,14 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Home, Trophy, User } from 'lucide-react-native';
+import { Home, Trophy, User, Building, PlusCircle } from 'lucide-react-native';
 import { Platform } from 'react-native';
 import { COLORS, SCREEN_NAMES } from '@/utils/constants';
+import { useState, useEffect } from 'react';
+import { View, ActivityIndicator } from 'react-native';
+import { supabase } from '@/services/supabase';
 
-// Screens
+// Screens  Joueur
 import LoginScreen from '@/screens/auth/LoginScreen';
 import RegisterScreen from '@/screens/auth/RegisterScreen';
 import HomeScreen from '@/screens/home/HomeScreen';
@@ -17,10 +20,16 @@ import CreateTeamScreen from '@/screens/team/CreateTeamScreen';
 import TeamDetailScreen from '@/screens/team/TeamDetailScreen';
 import TournamentDetailScreen from '@/screens/tournament/TournamentDetailScreen';
 
+// Screens Club
+import ClubHomeScreen from '@/screens/club/ClubHomeScreen';
+import CreateTournamentScreen from '@/screens/club/CreateTournamentScreen';
+
+
 import { useAuthStore } from '@/stores/authStore';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+
 
 // Bottom Tabs (3 tabs uniquement)
 function MainTabs() {
@@ -30,9 +39,9 @@ function MainTabs() {
         tabBarActiveTintColor: COLORS.primary,
         tabBarInactiveTintColor: COLORS.gray[400],
         headerShown: false,
-        tabBarShowLabel: false, 
+        tabBarShowLabel: false,
         tabBarStyle: {
-          position: 'absolute', 
+          position: 'absolute',
         },
         tabBarIconStyle: {
           height: '100%',
@@ -70,53 +79,113 @@ function MainTabs() {
 // Navigation principale
 export function AppNavigation() {
   const { session } = useAuthStore();
+  const [isClub, setIsClub] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (session) {
+      checkIfUserIsClub();
+    } else {
+      setLoading(false);
+    }
+  }, [session]);
+
+  const checkIfUserIsClub = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data: club } = await supabase
+        .from('clubs')
+        .select('id')
+        .eq('user_id', user.id)
+        .single();
+
+      setIsClub(!!club);
+    } catch (error) {
+      console.error('Erreur check club:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+      </View>
+    );
+  }
 
   return (
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {!session ? (
-          // Non connecté : Auth screens
           <>
             <Stack.Screen name={SCREEN_NAMES.LOGIN} component={LoginScreen} />
             <Stack.Screen name={SCREEN_NAMES.REGISTER} component={RegisterScreen} />
           </>
         ) : (
-          // Connecté : App screens
           <>
-            <Stack.Screen name="MainTabs" component={MainTabs} />
-
-            {/* TournamentDetail avec header React Navigation désactivé */}
-            <Stack.Screen
-              name="TournamentDetail"
-              component={TournamentDetailScreen}
-              options={{
-                headerShown: false, // ← Désactivé car TournamentDetailScreen a son propre header
-                presentation: 'card',
-              }}
+            {/* Club → ClubTabs, Joueur → MainTabs */}
+            <Stack.Screen 
+              name="Tabs" 
+              component={isClub ? ClubTabs : MainTabs} 
             />
 
-            {/* CreateTeam avec header React Navigation désactivé */}
-            <Stack.Screen
-              name="CreateTeam"
-              component={CreateTeamScreen}
-              options={{
-                headerShown: false, // ← Désactivé car CreateTeamScreen a son propre header
-                presentation: 'card',
-              }}
-            />
-
-            {/* TeamDetail avec header React Navigation désactivé */}
-            <Stack.Screen
-              name="TeamDetail"
-              component={TeamDetailScreen}
-              options={{
-                headerShown: false, // ← Désactivé si TeamDetailScreen a son propre header
-                presentation: 'card',
-              }}
-            />
+            <Stack.Screen name="TournamentDetail" component={TournamentDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name="CreateTeam" component={CreateTeamScreen} options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name="TeamDetail" component={TeamDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
           </>
         )}
       </Stack.Navigator>
     </NavigationContainer>
   );
 }
+// Bottom Tabs CLUB (nouveau)
+function ClubTabs() {
+  console.log("CLUBS");
+  
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        tabBarActiveTintColor: COLORS.primary,
+        tabBarInactiveTintColor: COLORS.gray[400],
+        headerShown: false,
+        tabBarShowLabel: false,
+        tabBarStyle: {
+          position: 'absolute',
+        },
+        tabBarIconStyle: {
+          height: '100%',
+          width: '100%',
+        },
+      }}
+    >
+      <Tab.Screen
+        name="ClubHome"
+        component={ClubHomeScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => <Building color={color} size={size} />,
+        }}
+      />
+
+      <Tab.Screen
+        name="CreateTournament"
+        component={CreateTournamentScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => <PlusCircle color={color} size={size} />,
+        }}
+      />
+
+      <Tab.Screen
+        name="ClubProfile"
+        component={ProfileScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
+

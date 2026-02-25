@@ -1,6 +1,6 @@
 // src/components/ui/Input.tsx
 import React from 'react';
-import { View, TextInput, Text, StyleSheet } from 'react-native';
+import { View, TextInput, Text, StyleSheet, TextInputProps } from 'react-native';
 import { COLORS } from '@/utils/constants';
 
 interface InputProps {
@@ -11,6 +11,8 @@ interface InputProps {
   secureTextEntry?: boolean;
   error?: string;
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad';
+  multiline?: boolean;
+  numberOfLines?: number;
 }
 
 export default function Input({
@@ -21,18 +23,27 @@ export default function Input({
   secureTextEntry = false,
   error,
   keyboardType = 'default',
+  multiline = false,
+  numberOfLines,
 }: InputProps) {
   return (
     <View style={styles.container}>
       {label && <Text style={styles.label}>{label}</Text>}
       <TextInput
-        style={[styles.input, error && styles.inputError]}
+        style={[
+          styles.input, 
+          error && styles.inputError,
+          multiline && styles.inputMultiline, // ← Style spécial pour multiline
+        ]}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
         secureTextEntry={secureTextEntry}
         keyboardType={keyboardType}
         placeholderTextColor={COLORS.gray[400]}
+        multiline={multiline} // ← Passe la prop
+        numberOfLines={numberOfLines} // ← Passe la prop
+        textAlignVertical={multiline ? 'top' : 'center'} // ← Texte en haut si multiline
       />
       {error && <Text style={styles.errorText}>{error}</Text>}
     </View>
@@ -58,6 +69,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 16,
     color: COLORS.gray[900],
+  },
+  inputMultiline: {
+    minHeight: 80, // ← Hauteur minimum pour multiline
+    paddingTop: 12, // ← Padding égal en haut
   },
   inputError: {
     borderColor: COLORS.error,

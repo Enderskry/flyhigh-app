@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LogOut, User, Mail, Calendar } from 'lucide-react-native';
+import { LogOut, User, Mail, Calendar, Building, ChevronRight } from 'lucide-react-native';
 import { authService } from '@/services/auth';
 import { supabase } from '@/services/supabase';
 import { theme } from '@/styles/theme';
@@ -18,9 +18,12 @@ import { commonStyles } from '@/styles/commonStyles';
 export default function ProfileScreen({ navigation }: any) {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [hasClub, setHasClub] = useState(false);
+  const [clubMode, setClubMode] = useState(false);
 
   useEffect(() => {
     loadProfile();
+    checkClubAccess();
   }, []);
 
   const loadProfile = async () => {
@@ -35,6 +38,19 @@ export default function ProfileScreen({ navigation }: any) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const checkClubAccess = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data: club } = await supabase
+      .from('clubs')
+      .select('id')
+      .eq('user_id', user.id)
+      .single();
+
+    setHasClub(!!club);
   };
 
   const handleLogout = () => {
@@ -272,12 +288,35 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.lg,
     paddingVertical: theme.spacing.md,
     marginTop: 'auto',
-    marginBottom:  'auto',
+    marginBottom: 'auto',
     ...commonStyles.shadowSm,
   },
   logoutText: {
     fontSize: theme.fontSize.md,
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.error,
+  },
+  section: {
+    marginBottom: theme.spacing.xl,
+  },
+  clubToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: theme.colors.primary + '10',
+    padding: theme.spacing.md,
+    borderRadius: theme.borderRadius.lg,
+    borderWidth: 2,
+    borderColor: theme.colors.primary,
+  },
+  clubToggleContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  clubToggleText: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.primary,
   },
 });
