@@ -17,6 +17,7 @@ import { TournamentType, TournamentFormat, TournamentGender } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import Toast from 'react-native-toast-message';
 
 export default function CreateTournamentScreen({ navigation }: any) {
   // États du formulaire
@@ -143,12 +144,36 @@ export default function CreateTournamentScreen({ navigation }: any) {
 
       if (tournamentError) throw tournamentError;
 
-      Alert.alert('Succès !', `Tournoi "${title}" créé avec succès !`, [
-        {
-          text: 'OK',
-          onPress: () => navigation.navigate('ClubHome'),
-        },
-      ]);
+      // Alert.alert('Succès !', `Tournoi "${title}" créé avec succès !`, [
+      //   {
+      //     text: 'OK',
+      //     onPress: () => navigation.navigate('ClubHome'),
+      //   },
+      // ]);
+      Toast.show({
+        type: 'success',
+        text1: `"${title}" créé avec succès !`,
+        position: 'bottom',
+        visibilityTime: 80000,
+        swipeable: true,
+        bottomOffset: 100,
+
+      });
+      
+      navigation.reset({
+          index: 0,
+          routes: [
+            {
+              name: 'Tabs',
+              state: {
+                routes: [
+                  { name: 'ClubHome' },
+                ],
+                index: 0,
+              },
+            },
+          ],
+        });
     } catch (error: any) {
       console.error('Erreur création tournoi:', error);
       Alert.alert('Erreur', error.message || 'Impossible de créer le tournoi');
@@ -212,8 +237,8 @@ export default function CreateTournamentScreen({ navigation }: any) {
                   {type === 'beach'
                     ? '🏖️ Beach'
                     : type === 'green'
-                    ? '🌱 Green'
-                    : '🏢 Salle'}
+                      ? '🌱 Green'
+                      : '🏢 Salle'}
                 </Text>
               </TouchableOpacity>
             ))}

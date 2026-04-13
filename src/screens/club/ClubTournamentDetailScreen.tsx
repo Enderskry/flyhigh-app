@@ -24,6 +24,8 @@ import { Tournament } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { RefreshControl } from 'react-native';
+import Toast from 'react-native-toast-message';
+
 
 export default function ClubTournamentDetailScreen({ route, navigation }: any) {
     const { tournamentId } = route.params;
@@ -67,7 +69,13 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
             setRegistrations(registrationsData || []);
         } catch (error) {
             console.error('Erreur chargement détails:', error);
-            Alert.alert('Erreur', 'Impossible de charger le tournoi');
+            // Alert.alert('Erreur', 'Impossible de charger le tournoi');
+            Toast.show({
+                      type: 'error',
+                      text1: 'Impossible de charger le tournoi',
+                      position: 'bottom',
+                      visibilityTime: 10000,
+                    });
         } finally {
             setLoading(false);
             setRefreshing(false);

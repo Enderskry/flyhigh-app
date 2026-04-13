@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__plugin_claude-mem_mcp-search__get_observations",
+      "Bash(ls -d .worktrees)",
+      "Bash(ls -d worktrees)",
+      "mcp__plugin_claude-mem_mcp-search__smart_outline",
+      "Bash(npx tsc:*)",
+      "Bash(echo \"Exit code: $?\")",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(echo \"Exit: $?\")",
+      "Bash(xargs grep:*)",
+      "Bash(echo \"exit: $?\")",
+      "Bash(npm install:*)"
+    ]
+  }
+}

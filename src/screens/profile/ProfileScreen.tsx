@@ -53,27 +53,12 @@ export default function ProfileScreen({ navigation }: any) {
     setHasClub(!!club);
   };
 
-  const handleLogout = () => {
-    Alert.alert(
-      'Déconnexion',
-      'Êtes-vous sûr de vouloir vous déconnecter ?',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Déconnexion',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await authService.signOut();
-              // La navigation vers Login sera gérée automatiquement
-              // par le onAuthStateChange dans App.tsx
-            } catch (error: any) {
-              Alert.alert('Erreur', error.message);
-            }
-          },
-        },
-      ]
-    );
+  const handleLogout = async () => {
+    try {
+      await authService.signOut();
+    } catch (error: any) {
+      Alert.alert('Erreur', error.message);
+    }
   };
 
   if (loading) {

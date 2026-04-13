@@ -104,13 +104,13 @@ export default function CreateTeamScreen({ navigation, route }: any) {
           tournament_id: tournamentId,
         });
 
-        // Toast au lieu d'Alert
         Toast.show({
           type: 'success',
           text1: 'Équipe créée ! 🎉',
           text2: `"${teamName}" inscrite à ${tournamentName || 'le tournoi'}`,
-          position: 'top',
-          visibilityTime: 3000,
+          position: 'bottom',
+          visibilityTime: 80000,
+          bottomOffset: 60,
         });
 
         // Navigation
