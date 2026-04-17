@@ -41,7 +41,7 @@ const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 
-// Bottom Tabs (3 tabs uniquement)
+// Bottom Tabs Joueur (4 tabs)
 function MainTabs() {
   return (
     <Tab.Navigator
