@@ -57,7 +57,15 @@ export default function JoinTeamScreen({ navigation }: any) {
         // Join already happened — toast shown when user taps Rejoindre
       }
     } catch (err: any) {
-      setError(err.message || 'Code invalide ou équipe introuvable');
+      const msg = err.message || 'Code invalide ou équipe introuvable';
+      setError(msg);
+      Toast.show({
+        type: 'error',
+        text1: 'Erreur',
+        text2: msg,
+        position: 'top',
+        visibilityTime: 3000,
+      });
     } finally {
       setLoading(false);
     }
@@ -115,7 +123,15 @@ export default function JoinTeamScreen({ navigation }: any) {
       const result = await teamsService.joinTeamByCode(codeToValidate);
       setPreview(result);
     } catch (err: any) {
-      setError(err.message || 'Code invalide ou équipe introuvable');
+      const msg = err.message || 'Code invalide ou équipe introuvable';
+      setError(msg);
+      Toast.show({
+        type: 'error',
+        text1: 'Erreur',
+        text2: msg,
+        position: 'top',
+        visibilityTime: 3000,
+      });
     } finally {
       setLoading(false);
     }
