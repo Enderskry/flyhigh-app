@@ -1,5 +1,5 @@
 // src/screens/team/TeamDetailScreen.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   ArrowLeft,
   Users,
@@ -51,10 +52,29 @@ export default function TeamDetailScreen({ route, navigation }: any) {
   const [poolName, setPoolName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const loadMatches = useCallback(async () => {
+    if (!tournamentId) return;
+    const { data: matchesData } = await supabase
+      .from('match_teams')
+      .select(`*, matches(*, match_teams(*, teams(id, team_name)))`)
+      .eq('team_id', teamId);
+    if (!matchesData) return;
+    const sorted = matchesData
+      .filter((mt: any) => mt.matches.tournament_id === tournamentId)
+      .sort((a: any, b: any) => a.matches.match_number - b.matches.match_number);
+    setMatches(sorted);
+  }, [teamId, tournamentId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadMatches();
+    }, [loadMatches])
+  );
+
   useEffect(() => {
     loadTeamDetails();
 
-    const subscription = supabase
+    const membersSub = supabase
       .channel(`team_members_${teamId}`)
       .on('postgres_changes', {
         event: 'INSERT',
@@ -66,7 +86,21 @@ export default function TeamDetailScreen({ route, navigation }: any) {
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(subscription); };
+    const matchesSub = tournamentId
+      ? supabase
+          .channel(`matches_team_${teamId}`)
+          .on('postgres_changes', {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'matches',
+          }, () => { loadMatches(); })
+          .subscribe()
+      : null;
+
+    return () => {
+      supabase.removeChannel(membersSub);
+      if (matchesSub) supabase.removeChannel(matchesSub);
+    };
   }, []);
 
   const loadTeamDetails = async () => {
