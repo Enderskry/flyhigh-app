@@ -115,6 +115,7 @@ export interface Team {
   tournaments_played: number;
   tournaments_won: number;
   tournaments_podium: number;
+  invite_code?: string;
   created_at: string;
   // Relations
   team_members?: TeamMember[];
@@ -147,6 +148,33 @@ export interface UpdateTeamData {
 export type MatchType = 'pool' | 'round_16' | 'quarter' | 'semi' | 'final' | 'third_place';
 export type MatchStatus = 'scheduled' | 'ongoing' | 'finished' | 'cancelled';
 
+export type ScoreFormat = '21_sec' | '25_sec' | '25_advantage';
+
+export interface Pool {
+  id: string;
+  tournament_id: string;
+  phase: 1 | 2;
+  pool_name: string;
+  pool_rank_start: number;
+  score_format: ScoreFormat;
+  created_at: string;
+}
+
+export interface PoolTeam {
+  id: string;
+  pool_id: string;
+  team_id: string;
+}
+
+export interface Standing {
+  team_id: string;
+  team_name: string;
+  wins: number;
+  losses: number;
+  points_for: number;
+  points_against: number;
+  rank?: number;
+}
 
 export interface Match {
   id: string;
@@ -161,6 +189,10 @@ export interface Match {
   started_at: string | null;
   finished_at: string | null;
   created_at: string;
+
+  // Ajouts Semaine 5
+  pool_id?: string;
+  score_format?: ScoreFormat;
 
   // Relations
   match_teams?: MatchTeam[];
@@ -179,6 +211,20 @@ export interface MatchTeam {
   score_set3: number | null;
   final_score: number;
   is_winner: boolean;
+}
+
+export interface MatchTeamWithTeam extends MatchTeam {
+  teams: Team;
+}
+
+export interface MatchWithTeams extends Match {
+  match_teams: MatchTeamWithTeam[];
+}
+
+export interface PoolWithDetails extends Pool {
+  teams: Team[];
+  matches: MatchWithTeams[];
+  standings: Standing[];
 }
 
 // Basé sur la table `notifications`

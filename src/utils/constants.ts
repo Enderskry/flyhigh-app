@@ -42,16 +42,17 @@ export const SCREEN_NAMES = {
   // Auth
   LOGIN: 'Login',
   REGISTER: 'Register',
-  
+
   // Main Tabs
   HOME: 'Home',
   MY_TOURNAMENTS: 'MyTournaments',
   PROFILE: 'Profile',
-  
+  JOIN_TEAM: 'JoinTeam',
+
   // Tournaments
   TOURNAMENT_DETAIL: 'TournamentDetail',
   CREATE_TOURNAMENT: 'CreateTournament',
-  
+
   // Teams
   CREATE_TEAM: 'CreateTeam',
   TEAM_DETAIL: 'TeamDetail',
