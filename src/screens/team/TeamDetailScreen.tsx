@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -17,8 +18,12 @@ import {
   MapPin,
   Trophy,
 } from 'lucide-react-native';
+import QRCode from 'react-native-qrcode-svg';
+import * as Clipboard from 'expo-clipboard';
+import Toast from 'react-native-toast-message';
 import { supabase } from '@/services/supabase';
 import { matchesService } from '@/services/matches';
+import { teamsService } from '@/services/teams';
 import { Team, Registration, Tournament, Match } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -40,6 +45,9 @@ export default function TeamDetailScreen({ route, navigation }: any) {
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [appMembers, setAppMembers] = useState<any[]>([]);
   const [poolName, setPoolName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -49,7 +57,10 @@ export default function TeamDetailScreen({ route, navigation }: any) {
 
   const loadTeamDetails = async () => {
     try {
-      // 1. Charger l'équipe
+      // 1. Charger l'équipe + user courant + membres app
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) setCurrentUserId(user.id);
+
       const { data: teamData, error: teamError } = await supabase
         .from('teams')
         .select('*')
@@ -58,6 +69,10 @@ export default function TeamDetailScreen({ route, navigation }: any) {
 
       if (teamError) throw teamError;
       setTeam(teamData);
+      if (teamData.invite_code) setInviteCode(teamData.invite_code);
+
+      const { members } = await teamsService.getTeamWithMembers(teamId);
+      setAppMembers(members);
 
       // 2. Charger les membres
       const { data: playersData, error: playersError } = await supabase
@@ -127,6 +142,30 @@ export default function TeamDetailScreen({ route, navigation }: any) {
       case 'intermediate': return '#F59E0B';
       case 'advanced': return '#EF4444';
       default: return theme.colors.gray[400];
+    }
+  };
+
+  const handleCopyCode = async () => {
+    if (!inviteCode) return;
+    await Clipboard.setStringAsync(inviteCode);
+    Toast.show({ type: 'success', text1: 'Code copié !', position: 'bottom' });
+  };
+
+  const handleShareCode = async () => {
+    if (!inviteCode) return;
+    await Share.share({
+      message: `Rejoins mon équipe "${team?.team_name}" sur FlyHigh avec le code : ${inviteCode}`,
+    });
+  };
+
+  const handleGenerateCode = async () => {
+    if (!team) return;
+    try {
+      const code = await teamsService.generateInviteCode(team.id);
+      setInviteCode(code);
+      Toast.show({ type: 'success', text1: 'Code généré !', position: 'bottom' });
+    } catch {
+      Toast.show({ type: 'error', text1: 'Erreur lors de la génération', position: 'bottom' });
     }
   };
 
@@ -224,17 +263,61 @@ export default function TeamDetailScreen({ route, navigation }: any) {
           </View>
         )}
 
+        {/* Code équipe — visible uniquement pour le capitaine */}
+        {currentUserId && team && currentUserId === team.captain_id && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>🔑 Code équipe</Text>
+            {inviteCode ? (
+              <View style={styles.codeCard}>
+                <View style={styles.qrContainer}>
+                  <QRCode value={inviteCode} size={160} />
+                </View>
+                <Text style={styles.codeText}>{inviteCode}</Text>
+                <View style={styles.codeActions}>
+                  <TouchableOpacity style={styles.codeBtn} onPress={handleCopyCode}>
+                    <Text style={styles.codeBtnText}>📋 Copier</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.codeBtn, styles.codeBtnPrimary]} onPress={handleShareCode}>
+                    <Text style={[styles.codeBtnText, styles.codeBtnPrimaryText]}>🔗 Partager</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <TouchableOpacity style={styles.generateBtn} onPress={handleGenerateCode}>
+                <Text style={styles.generateBtnText}>Générer un code d'invitation</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
         {/* Membres */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>
-            👥 Joueurs ({members.length})
+            👥 Joueurs ({members.length + appMembers.length})
           </Text>
-          {members.length > 0 ? (
+          {(members.length > 0 || appMembers.length > 0) ? (
             <View style={styles.membersCard}>
+              {/* Membres avec compte app */}
+              {appMembers.map((member: any) => (
+                <View key={`app-${member.id}`} style={styles.memberItem}>
+                  <View style={[styles.memberAvatar, { backgroundColor: theme.colors.primary + '20' }]}>
+                    <Text style={styles.memberAvatarText}>
+                      {member.profiles?.first_name?.charAt(0)?.toUpperCase() ?? '?'}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.memberName}>
+                      {member.profiles?.first_name} {member.profiles?.last_name}
+                    </Text>
+                    <Text style={styles.memberSub}>Membre app</Text>
+                  </View>
+                </View>
+              ))}
+              {/* Joueurs noms texte */}
               {members.map((member, index) => (
-                <View key={member.id} style={styles.memberItem}>
+                <View key={`player-${member.id}`} style={styles.memberItem}>
                   <View style={styles.memberAvatar}>
-                    <Text style={styles.memberAvatarText}>{index + 1}</Text>
+                    <Text style={styles.memberAvatarText}>{index + appMembers.length + 1}</Text>
                   </View>
                   <Text style={styles.memberName}>{member.player_name}</Text>
                 </View>
@@ -567,5 +650,70 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: theme.fontSize.md,
     color: theme.colors.gray[600],
+  },
+  codeCard: {
+    backgroundColor: theme.colors.white,
+    borderRadius: theme.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[200],
+    padding: theme.spacing.lg,
+    alignItems: 'center',
+    gap: theme.spacing.md,
+  },
+  qrContainer: {
+    padding: theme.spacing.md,
+    backgroundColor: theme.colors.white,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[100],
+  },
+  codeText: {
+    fontSize: 28,
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.gray[900],
+    letterSpacing: 6,
+  },
+  codeActions: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+    width: '100%',
+  },
+  codeBtn: {
+    flex: 1,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[300],
+    alignItems: 'center',
+  },
+  codeBtnPrimary: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  codeBtnText: {
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.gray[700],
+  },
+  codeBtnPrimaryText: {
+    color: theme.colors.white,
+  },
+  generateBtn: {
+    backgroundColor: theme.colors.primary + '15',
+    borderRadius: theme.borderRadius.lg,
+    paddingVertical: theme.spacing.md,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.primary + '30',
+  },
+  generateBtnText: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.primary,
+  },
+  memberSub: {
+    fontSize: theme.fontSize.xs,
+    color: theme.colors.primary,
+    fontWeight: theme.fontWeight.semibold,
   },
 });
