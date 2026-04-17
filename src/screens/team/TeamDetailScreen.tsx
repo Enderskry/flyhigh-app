@@ -143,29 +143,7 @@ export default function TeamDetailScreen({ route, navigation }: any) {
         setTournament(tournamentData);
         setPoolName(assignments[teamId] ?? null);
 
-        // 4. Charger les matchs de l'équipe pour ce tournoi
-        const { data: matchesData, error: matchesError } = await supabase
-          .from('match_teams')
-          .select(`
-            *,
-            matches:match_id(
-              *,
-              match_teams(
-                *,
-                teams:team_id(id, team_name)
-              )
-            )
-          `)
-          .eq('team_id', teamId);
-
-        if (matchesError) throw matchesError;
-
-        // Filtrer les matchs du tournoi actuel
-        const tournamentMatches = (matchesData?.filter(
-          (mt: any) => mt.matches.tournament_id === tournamentId
-        ) || []).sort((a: any, b: any) => a.matches.match_number - b.matches.match_number);
-
-        setMatches(tournamentMatches);
+        // Matchs chargés séparément via loadMatches (useFocusEffect)
       }
     } catch (error: any) {
       console.error('Erreur chargement équipe:', error);
@@ -173,6 +151,7 @@ export default function TeamDetailScreen({ route, navigation }: any) {
     } finally {
       setLoading(false);
     }
+    loadMatches();
   };
 
   const getLevelLabel = (level?: string) => {
