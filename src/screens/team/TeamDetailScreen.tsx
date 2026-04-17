@@ -53,6 +53,20 @@ export default function TeamDetailScreen({ route, navigation }: any) {
 
   useEffect(() => {
     loadTeamDetails();
+
+    const subscription = supabase
+      .channel(`team_members_${teamId}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'team_members',
+        filter: `team_id=eq.${teamId}`,
+      }, () => {
+        teamsService.getTeamWithMembers(teamId).then(({ members }) => setAppMembers(members));
+      })
+      .subscribe();
+
+    return () => { supabase.removeChannel(subscription); };
   }, []);
 
   const loadTeamDetails = async () => {
