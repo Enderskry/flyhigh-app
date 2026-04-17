@@ -3,7 +3,7 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Home, Trophy, User, Building, PlusCircle } from 'lucide-react-native';
+import { Home, Trophy, User, Building, PlusCircle, QrCode } from 'lucide-react-native';
 import { Platform } from 'react-native';
 import { COLORS, SCREEN_NAMES } from '@/utils/constants';
 import { useState, useEffect } from 'react';
@@ -17,6 +17,7 @@ import HomeScreen from '@/screens/home/HomeScreen';
 import MyTournamentsScreen from '@/screens/tournament/MyTournamentsScreen';
 import ProfileScreen from '@/screens/profile/ProfileScreen';
 import CreateTeamScreen from '@/screens/team/CreateTeamScreen';
+import JoinTeamScreen from '@/screens/team/JoinTeamScreen';
 import TeamDetailScreen from '@/screens/team/TeamDetailScreen';
 import TournamentDetailScreen from '@/screens/tournament/TournamentDetailScreen';
 
@@ -24,10 +25,17 @@ import TournamentDetailScreen from '@/screens/tournament/TournamentDetailScreen'
 import ClubHomeScreen from '@/screens/club/ClubHomeScreen';
 import CreateTournamentScreen from '@/screens/club/CreateTournamentScreen';
 import ClubTournamentDetailScreen from '@/screens/club/ClubTournamentDetailScreen';
+import ClubMatchManagementScreen from '@/screens/club/ClubMatchManagementScreen';
+import TournamentMatchesScreen from '@/screens/tournament/TournamentMatchesScreen';
 
 
 
 import { useAuthStore } from '@/stores/authStore';
+
+export type RootStackParamList = {
+  ClubMatchManagement: { tournamentId: string };
+  TournamentMatches: { tournamentId: string; teamId: string };
+};
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -64,6 +72,14 @@ function MainTabs() {
         component={MyTournamentsScreen}
         options={{
           tabBarIcon: ({ color, size }) => <Trophy color={color} size={size} />,
+        }}
+      />
+
+      <Tab.Screen
+        name={SCREEN_NAMES.JOIN_TEAM}
+        component={JoinTeamScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => <QrCode color={color} size={size} />,
         }}
       />
 
@@ -139,6 +155,8 @@ export function AppNavigation() {
             <Stack.Screen name="CreateTeam" component={CreateTeamScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="TeamDetail" component={TeamDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="ClubTournamentDetail" component={ClubTournamentDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name="ClubMatchManagement" component={ClubMatchManagementScreen} options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name="TournamentMatches" component={TournamentMatchesScreen} options={{ headerShown: false, presentation: 'card' }} />
           </>
         )}
       </Stack.Navigator>
