@@ -15,6 +15,7 @@ import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
 import { registrationsService } from '@/services/tournaments';
+import { supabase } from '@/services/supabase';
 
 export default function MyTournamentsScreen({ navigation }: any) {
   const [registrations, setRegistrations] = useState<any[]>([]);
@@ -23,6 +24,19 @@ export default function MyTournamentsScreen({ navigation }: any) {
 
   useEffect(() => {
     loadRegistrations();
+
+    const subscription = supabase
+      .channel('my_registrations')
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'registrations',
+      }, () => {
+        loadRegistrations();
+      })
+      .subscribe();
+
+    return () => { supabase.removeChannel(subscription); };
   }, []);
 
   const loadRegistrations = async () => {
