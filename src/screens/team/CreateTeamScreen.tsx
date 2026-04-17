@@ -88,6 +88,9 @@ export default function CreateTeamScreen({ navigation, route }: any) {
 
       addTeam(team);
 
+      // Générer le code d'invitation automatiquement
+      await teamsService.generateInviteCode(team.id);
+
       if (cameFromTournament) {
         const { error: regError } = await supabase
           .from('registrations')
