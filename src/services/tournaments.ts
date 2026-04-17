@@ -56,7 +56,7 @@ export const tournamentsService = {
           team_id,
           payment_status,
           is_confirmed,
-          teams(id, team_name, team_level, captain_id)
+          teams:team_id(id, team_name, team_level, captain_id)
         )
       `)
       .eq('id', id)
