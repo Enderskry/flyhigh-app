@@ -51,19 +51,24 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
 
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data: userTeams } = await supabase
-          .from('teams')
-          .select('id')
-          .eq('user_id', user.id);
+        const [{ data: captainTeams }, { data: memberRows }] = await Promise.all([
+          supabase.from('teams').select('id').eq('captain_id', user.id),
+          supabase.from('team_members').select('team_id').eq('user_id', user.id).eq('is_active', true),
+        ]);
 
-        if (userTeams && userTeams.length > 0) {
-          const teamIds = userTeams.map((t: any) => t.id);
+        const teamIds = [
+          ...((captainTeams ?? []).map((t: any) => t.id)),
+          ...((memberRows ?? []).map((r: any) => r.team_id)),
+        ].filter((id, i, arr) => arr.indexOf(id) === i);
+
+        if (teamIds.length > 0) {
           const { data: myReg } = await supabase
             .from('registrations')
             .select('team_id')
             .eq('tournament_id', tournamentId)
             .eq('is_confirmed', true)
             .in('team_id', teamIds)
+            .limit(1)
             .maybeSingle();
 
           if (myReg) setUserTeamId(myReg.team_id);
