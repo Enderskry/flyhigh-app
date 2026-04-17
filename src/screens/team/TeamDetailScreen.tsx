@@ -18,6 +18,7 @@ import {
   Trophy,
 } from 'lucide-react-native';
 import { supabase } from '@/services/supabase';
+import { matchesService } from '@/services/matches';
 import { Team, Registration, Tournament, Match } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -39,6 +40,7 @@ export default function TeamDetailScreen({ route, navigation }: any) {
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
+  const [poolName, setPoolName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -68,14 +70,15 @@ export default function TeamDetailScreen({ route, navigation }: any) {
 
       // 3. Si on a un tournamentId, charger les infos du tournoi
       if (tournamentId) {
-        const { data: tournamentData, error: tournamentError } = await supabase
-          .from('tournaments')
-          .select('*')
-          .eq('id', tournamentId)
-          .single();
+        const [tournamentResult, assignments] = await Promise.all([
+          supabase.from('tournaments').select('*').eq('id', tournamentId).single(),
+          matchesService.getTeamPoolAssignments(tournamentId),
+        ]);
 
+        const { data: tournamentData, error: tournamentError } = tournamentResult;
         if (tournamentError) throw tournamentError;
         setTournament(tournamentData);
+        setPoolName(assignments[teamId] ?? null);
 
         // 4. Charger les matchs de l'équipe pour ce tournoi
         const { data: matchesData, error: matchesError } = await supabase
@@ -95,9 +98,9 @@ export default function TeamDetailScreen({ route, navigation }: any) {
         if (matchesError) throw matchesError;
 
         // Filtrer les matchs du tournoi actuel
-        const tournamentMatches = matchesData?.filter(
+        const tournamentMatches = (matchesData?.filter(
           (mt: any) => mt.matches.tournament_id === tournamentId
-        ) || [];
+        ) || []).sort((a: any, b: any) => a.matches.match_number - b.matches.match_number);
 
         setMatches(tournamentMatches);
       }
@@ -210,6 +213,13 @@ export default function TeamDetailScreen({ route, navigation }: any) {
                 <MapPin size={16} color={theme.colors.gray[600]} />
                 <Text style={styles.tournamentText}>{tournament.venue_name}</Text>
               </View>
+              {poolName && (
+                <View style={styles.poolBanner}>
+                  <Text style={styles.poolBannerText}>
+                    🏐 Vous êtes en <Text style={styles.poolBannerBold}>Poule {poolName}</Text>
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
         )}
@@ -269,18 +279,18 @@ export default function TeamDetailScreen({ route, navigation }: any) {
                     <View style={styles.matchTeams}>
                       <Text style={styles.matchTeamName}>{team.team_name}</Text>
                       <Text style={styles.matchVs}>vs</Text>
-                      <Text style={styles.matchTeamName}>
+                      <Text style={[styles.matchTeamName, { textAlign: 'right' }]}>
                         {opponent?.teams?.team_name || 'Adversaire'}
                       </Text>
                     </View>
 
                     {match.status === 'finished' && (
                       <View style={styles.matchScore}>
-                        <Text style={[styles.scoreText, myTeam?.is_winner && styles.scoreWinner]}>
+                        <Text style={[styles.scoreText, myTeam?.is_winner ? styles.scoreWinner : styles.scoreLoss]}>
                           {myTeam?.final_score || 0}
                         </Text>
                         <Text style={styles.scoreSeparator}>-</Text>
-                        <Text style={[styles.scoreText, opponent?.is_winner && styles.scoreWinner]}>
+                        <Text style={[styles.scoreText, opponent?.is_winner ? styles.scoreWinner : styles.scoreLoss]}>
                           {opponent?.final_score || 0}
                         </Text>
                       </View>
@@ -408,6 +418,23 @@ const styles = StyleSheet.create({
     color: theme.colors.gray[600],
   },
 
+  poolBanner: {
+    marginTop: theme.spacing.sm,
+    backgroundColor: theme.colors.primary + '15',
+    borderRadius: theme.borderRadius.md,
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.primary + '30',
+  },
+  poolBannerText: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.primary,
+  },
+  poolBannerBold: {
+    fontWeight: theme.fontWeight.bold,
+  },
+
   // Members
   membersCard: {
     backgroundColor: theme.colors.white,
@@ -472,10 +499,14 @@ const styles = StyleSheet.create({
     fontWeight: theme.fontWeight.semibold,
   },
   matchTeams: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginVertical: theme.spacing.sm,
+    gap: theme.spacing.sm,
   },
   matchTeamName: {
+    flex: 1,
     fontSize: theme.fontSize.md,
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.gray[900],
@@ -483,7 +514,7 @@ const styles = StyleSheet.create({
   matchVs: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.gray[500],
-    marginVertical: 4,
+    marginHorizontal: 4,
   },
   matchScore: {
     flexDirection: 'row',
@@ -499,6 +530,9 @@ const styles = StyleSheet.create({
   },
   scoreWinner: {
     color: theme.colors.success,
+  },
+  scoreLoss: {
+    color: theme.colors.error,
   },
   scoreSeparator: {
     fontSize: theme.fontSize.lg,
