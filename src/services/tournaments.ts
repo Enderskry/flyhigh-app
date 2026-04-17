@@ -125,14 +125,26 @@ export const registrationsService = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Non authentifié');
 
+    const [{ data: captainTeams }, { data: memberRows }] = await Promise.all([
+      supabase.from('teams').select('id').eq('captain_id', user.id),
+      supabase.from('team_members').select('team_id').eq('user_id', user.id).eq('is_active', true),
+    ]);
+
+    const teamIds = [
+      ...((captainTeams ?? []).map((t: any) => t.id)),
+      ...((memberRows ?? []).map((r: any) => r.team_id)),
+    ].filter((id, i, arr) => arr.indexOf(id) === i);
+
+    if (teamIds.length === 0) return [];
+
     const { data, error } = await supabase
       .from('registrations')
       .select(`
         *,
         tournament:tournaments(*,club:clubs(id, club_name, contact_email)),
-        team:teams(id, team_name, team_level, captain_id)
+        team:team_id(id, team_name, team_level, captain_id)
       `)
-      .eq('team.captain_id', user.id)
+      .in('team_id', teamIds)
       .order('registered_at', { ascending: false });
 
     if (error) throw error;
