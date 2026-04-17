@@ -161,7 +161,7 @@ export const teamsService = {
         .update({ invite_code: code })
         .eq('id', teamId);
       if (!error) return code;
-      if (!error.message.includes('unique')) throw error;
+      if (error.code !== '23505') throw error;
     }
     throw new Error('Impossible de générer un code unique');
   },
