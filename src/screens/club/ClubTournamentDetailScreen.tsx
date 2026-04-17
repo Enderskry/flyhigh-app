@@ -18,14 +18,13 @@ import {
     Users,
     DollarSign,
     CheckCircle,
+    Play,
 } from 'lucide-react-native';
 import { supabase } from '@/services/supabase';
 import { Tournament } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { RefreshControl } from 'react-native';
-import Toast from 'react-native-toast-message';
-
 
 export default function ClubTournamentDetailScreen({ route, navigation }: any) {
     const { tournamentId } = route.params;
@@ -69,13 +68,7 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
             setRegistrations(registrationsData || []);
         } catch (error) {
             console.error('Erreur chargement détails:', error);
-            // Alert.alert('Erreur', 'Impossible de charger le tournoi');
-            Toast.show({
-                      type: 'error',
-                      text1: 'Impossible de charger le tournoi',
-                      position: 'bottom',
-                      visibilityTime: 10000,
-                    });
+            Alert.alert('Erreur', 'Impossible de charger le tournoi');
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -224,8 +217,19 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
                     )}
                 </View>
 
-                <View style={{ height: 100 }} />
+                <View style={{ height: 80 }} />
             </ScrollView>
+
+            {/* Bouton fixe en bas */}
+            <View style={styles.bottomBar}>
+                <TouchableOpacity
+                    style={styles.matchesBtn}
+                    onPress={() => navigation.navigate('ClubMatchManagement', { tournamentId })}
+                >
+                    <Play size={20} color={theme.colors.white} />
+                    <Text style={styles.matchesBtnText}>Gérer les matchs</Text>
+                </TouchableOpacity>
+            </View>
         </SafeAreaView>
     );
 }
@@ -360,5 +364,26 @@ const styles = StyleSheet.create({
     errorText: {
         fontSize: theme.fontSize.md,
         color: theme.colors.gray[600],
+    },
+    bottomBar: {
+        paddingHorizontal: theme.spacing.lg,
+        paddingVertical: theme.spacing.md,
+        borderTopWidth: 1,
+        borderTopColor: theme.colors.gray[200],
+        backgroundColor: theme.colors.white,
+    },
+    matchesBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: theme.spacing.sm,
+        backgroundColor: theme.colors.primary,
+        borderRadius: theme.borderRadius.md,
+        padding: theme.spacing.md,
+    },
+    matchesBtnText: {
+        color: theme.colors.white,
+        fontSize: theme.fontSize.md,
+        fontWeight: theme.fontWeight.bold,
     },
 });

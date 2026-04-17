@@ -132,7 +132,7 @@ export default function ClubHomeScreen({ navigation }: any) {
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.card}
-            onPress={() => navigation.navigate('ClubTournamentDetail', { tournamentId: item.id })}
+            onPress={() => navigation.getParent()?.navigate('ClubTournamentDetail', { tournamentId: item.id })}
             activeOpacity={0.7}
           >
             {/* En-tête de la carte */}

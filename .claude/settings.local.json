@@ -12,7 +12,19 @@
       "Bash(echo \"Exit: $?\")",
       "Bash(xargs grep:*)",
       "Bash(echo \"exit: $?\")",
-      "Bash(npm install:*)"
+      "Bash(npm install:*)",
+      "Bash(npm list:*)",
+      "Bash(curl -s --max-time 5 https://ngrok.com)",
+      "Bash(ipconfig)",
+      "Bash(grep -v \"^--$\")",
+      "Bash(grep -rn \"\\(\\\\`\\\\|\\('\\)\\\\|\\({\" \"C:/Users/Alec/Documents/GitHub/flyhigh-app/src/screens\")",
+      "Bash(git push *)",
+      "Read(//c/Users/Alec/.claude/plugins/cache/claude-plugins-official/superpowers/5.0.7/skills/subagent-driven-development/**)",
+      "Bash(npx expo *)",
+      "mcp__plugin_claude-mem_mcp-search__smart_search",
+      "Bash(python3 *)",
+      "Bash(cat metro.config.js)",
+      "Bash(cat metro.config.ts)"
     ]
   }
 }
