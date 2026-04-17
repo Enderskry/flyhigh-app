@@ -20,9 +20,12 @@ import {
   Info,
   Phone,
   Mail,
+  List,
 } from 'lucide-react-native';
 import { Tournament } from '@/types/index';
 import { tournamentsService } from '@/services/tournaments';
+import { matchesService } from '@/services/matches';
+import { supabase } from '@/services/supabase';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
@@ -30,6 +33,8 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   const { tournamentId } = route.params;
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [loading, setLoading] = useState(true);
+  const [userTeamId, setUserTeamId] = useState<string | null>(null);
+  const [poolAssignments, setPoolAssignments] = useState<Record<string, string>>({});
 
   useEffect(() => {
     loadTournament();
@@ -37,8 +42,33 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
 
   const loadTournament = async () => {
     try {
-      const data = await tournamentsService.getTournamentById(tournamentId);
+      const [data, assignments] = await Promise.all([
+        tournamentsService.getTournamentById(tournamentId),
+        matchesService.getTeamPoolAssignments(tournamentId),
+      ]);
       setTournament(data);
+      setPoolAssignments(assignments);
+
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: userTeams } = await supabase
+          .from('teams')
+          .select('id')
+          .eq('user_id', user.id);
+
+        if (userTeams && userTeams.length > 0) {
+          const teamIds = userTeams.map((t: any) => t.id);
+          const { data: myReg } = await supabase
+            .from('registrations')
+            .select('team_id')
+            .eq('tournament_id', tournamentId)
+            .eq('is_confirmed', true)
+            .in('team_id', teamIds)
+            .maybeSingle();
+
+          if (myReg) setUserTeamId(myReg.team_id);
+        }
+      }
     } catch (error) {
       console.error('Erreur chargement tournoi:', error);
       Alert.alert('Erreur', 'Impossible de charger le tournoi');
@@ -174,6 +204,16 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
         {tournament.description && (
           <View style={styles.section}>
             <Text style={styles.description}>{tournament.description}</Text>
+          </View>
+        )}
+
+        {/* Bandeau Ma Poule */}
+        {userTeamId && poolAssignments[userTeamId] && (
+          <View style={styles.myPoolBanner}>
+            <Text style={styles.myPoolText}>
+              🏐 Vous êtes en{' '}
+              <Text style={styles.myPoolBold}>Poule {poolAssignments[userTeamId]}</Text>
+            </Text>
           </View>
         )}
 
@@ -319,11 +359,18 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
             {tournament.registrations.map((reg) => (
               <View key={reg.id} style={styles.teamItem}>
                 <Text style={styles.teamName}>{reg.teams?.team_name || 'Équipe sans nom'}</Text>
-                {reg.teams?.team_level && (
-                  <View style={styles.levelBadge}>
-                    <Text style={styles.levelText}>{getLevelLabel(reg.teams.team_level)}</Text>
-                  </View>
-                )}
+                <View style={styles.teamBadges}>
+                  {reg.teams?.team_level && (
+                    <View style={styles.levelBadge}>
+                      <Text style={styles.levelText}>{getLevelLabel(reg.teams.team_level)}</Text>
+                    </View>
+                  )}
+                  {poolAssignments[reg.team_id] && (
+                    <View style={styles.poolBadge}>
+                      <Text style={styles.poolBadgeText}>Poule {poolAssignments[reg.team_id]}</Text>
+                    </View>
+                  )}
+                </View>
               </View>
             ))}
           </View>
@@ -349,6 +396,21 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
               : `S'inscrire – ${tournament.price}€`}
           </Text>
         </TouchableOpacity>
+
+        {userTeamId && (
+          <TouchableOpacity
+            style={styles.matchesBtn}
+            onPress={() =>
+              navigation.navigate('TournamentMatches', {
+                tournamentId: tournament.id,
+                teamId: userTeamId,
+              })
+            }
+          >
+            <List size={20} color={theme.colors.primary} />
+            <Text style={styles.matchesBtnText}>Voir mes matchs</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -546,6 +608,40 @@ const styles = StyleSheet.create({
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.gray[700],
   },
+  teamBadges: {
+    flexDirection: 'row',
+    gap: theme.spacing.xs,
+    alignItems: 'center',
+  },
+  poolBadge: {
+    backgroundColor: theme.colors.primary + '15',
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: 4,
+    borderRadius: theme.borderRadius.sm,
+  },
+  poolBadgeText: {
+    fontSize: theme.fontSize.xs,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.primary,
+  },
+  myPoolBanner: {
+    marginHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.lg,
+    backgroundColor: theme.colors.primary + '15',
+    borderRadius: theme.borderRadius.lg,
+    paddingVertical: theme.spacing.md,
+    paddingHorizontal: theme.spacing.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.primary + '30',
+  },
+  myPoolText: {
+    fontSize: theme.fontSize.md,
+    color: theme.colors.primary,
+  },
+  myPoolBold: {
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.primary,
+  },
 
   // Bottom bar
   bottomBar: {
@@ -574,5 +670,22 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: theme.fontSize.md,
     color: theme.colors.gray[600],
+  },
+  matchesBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    borderWidth: 1,
+    borderColor: theme.colors.primary,
+    borderRadius: theme.borderRadius.md,
+    padding: theme.spacing.md,
+    marginTop: theme.spacing.sm,
+    backgroundColor: theme.colors.white,
+  },
+  matchesBtnText: {
+    color: theme.colors.primary,
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.bold,
   },
 });
