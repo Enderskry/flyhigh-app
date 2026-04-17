@@ -342,9 +342,9 @@ export const matchesService = {
   async getTeamPoolAssignments(tournamentId: string): Promise<Record<string, string>> {
     const { data: pools, error: poolsError } = await supabase
       .from('pools')
-      .select('id, pool_name')
+      .select('id, pool_name, phase')
       .eq('tournament_id', tournamentId)
-      .eq('phase', 1);
+      .order('phase', { ascending: true });
 
     if (poolsError || !pools || pools.length === 0) return {};
 
