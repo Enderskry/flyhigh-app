@@ -2,6 +2,13 @@
 import { supabase } from './supabase';
 import { Team, TeamMember, CreateTeamData, UpdateTeamData } from '@/types';
 
+function generateRandomCode(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  return Array.from({ length: 6 }, () =>
+    chars[Math.floor(Math.random() * chars.length)]
+  ).join('');
+}
+
 export const teamsService = {
   // Récupérer toutes les équipes du user
   async getMyTeams(): Promise<Team[]> {
@@ -146,11 +153,64 @@ export const teamsService = {
     if (error) throw error;
   },
 
-  // Ajouter un membre (placeholder pour MVP)
-  async addMember(teamId: string, memberName: string): Promise<void> {
-    // TODO: Implémenter recherche user + invitation
-    // Pour le MVP, on ne fait rien
-    console.log('Ajout membre:', memberName, 'à équipe:', teamId);
+  async generateInviteCode(teamId: string): Promise<string> {
+    for (let i = 0; i < 5; i++) {
+      const code = generateRandomCode();
+      const { error } = await supabase
+        .from('teams')
+        .update({ invite_code: code })
+        .eq('id', teamId);
+      if (!error) return code;
+      if (!error.message.includes('unique')) throw error;
+    }
+    throw new Error('Impossible de générer un code unique');
+  },
+
+  async joinTeamByCode(code: string): Promise<{ team: Team; alreadyMember: boolean }> {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Non connecté');
+
+    const { data: team, error: teamError } = await supabase
+      .from('teams')
+      .select('*')
+      .ilike('invite_code', code.trim())
+      .single();
+
+    if (teamError || !team) throw new Error('Code invalide ou équipe introuvable');
+
+    const { data: existing } = await supabase
+      .from('team_members')
+      .select('id')
+      .eq('team_id', team.id)
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (existing) return { team, alreadyMember: true };
+
+    const { error: insertError } = await supabase
+      .from('team_members')
+      .insert({ team_id: team.id, user_id: user.id, role: 'player', is_active: true });
+
+    if (insertError) throw insertError;
+    return { team, alreadyMember: false };
+  },
+
+  async getTeamWithMembers(teamId: string): Promise<{
+    players: any[];
+    members: TeamMember[];
+  }> {
+    const [playersResult, membersResult] = await Promise.all([
+      supabase.from('team_players').select('*').eq('team_id', teamId),
+      supabase
+        .from('team_members')
+        .select('*, profiles(first_name, last_name, avatar_url)')
+        .eq('team_id', teamId)
+        .eq('is_active', true),
+    ]);
+    return {
+      players: playersResult.data ?? [],
+      members: membersResult.data ?? [],
+    };
   },
 
   // Retirer un membre
