@@ -68,27 +68,6 @@ export interface Tournament {
   registrations: Registration[];
 }
 
-export interface Team {
-  id: string;
-  captain_id: string;
-  team_name: string;
-  team_level?: 'beginner' | 'intermediate' | 'advanced';
-  avatar_url?: string;
-  tournaments_played: number;
-  tournaments_won: number;
-  tournaments_podium: number;
-  created_at: string;
-}
-
-export interface TeamMember {
-  id: string;
-  team_id: string;
-  user_id: string;
-  role: 'captain' | 'player';
-  is_active: boolean;
-  joined_at: string;
-}
-
 export interface Registration {
   id: string;
   tournament_id: string;

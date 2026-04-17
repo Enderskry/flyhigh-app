@@ -1,5 +1,5 @@
 // src/screens/team/JoinTeamScreen.tsx
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -24,12 +24,15 @@ interface PreviewState {
   alreadyMember: boolean;
 }
 
-export default function JoinTeamScreen({ navigation }: any) {
+type Props = { navigation: { goBack: () => void } };
+
+export default function JoinTeamScreen({ navigation }: Props) {
   const [code, setCode] = useState('');
   const [scanning, setScanning] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasScanned = useRef(false);
 
   const [permission, requestPermission] = useCameraPermissions();
 
@@ -39,23 +42,17 @@ export default function JoinTeamScreen({ navigation }: any) {
     setPreview(null);
   };
 
-  const handleValider = async () => {
-    const trimmed = code.trim();
-    if (trimmed.length !== 6) {
+  const validateAndPreview = useCallback(async (codeToValidate: string) => {
+    if (codeToValidate.trim().length !== 6) {
       setError('Le code doit contenir exactement 6 caractères');
       return;
     }
-
     setLoading(true);
     setError(null);
     setPreview(null);
-
     try {
-      const result = await teamsService.joinTeamByCode(trimmed);
+      const result = await teamsService.joinTeamByCode(codeToValidate.trim());
       setPreview(result);
-      if (!result.alreadyMember) {
-        // Join already happened — toast shown when user taps Rejoindre
-      }
     } catch (err: any) {
       const msg = err.message || 'Code invalide ou équipe introuvable';
       setError(msg);
@@ -69,16 +66,11 @@ export default function JoinTeamScreen({ navigation }: any) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleRejoindre = () => {
-    Toast.show({
-      type: 'success',
-      text1: 'Équipe rejointe !',
-      text2: `Vous avez rejoint ${preview?.team.team_name}`,
-      position: 'top',
-      visibilityTime: 2500,
-    });
+  const handleValider = () => validateAndPreview(code);
+
+  const handleContinuer = () => {
     navigation.goBack();
   };
 
@@ -96,45 +88,19 @@ export default function JoinTeamScreen({ navigation }: any) {
         return;
       }
     }
+    hasScanned.current = false;
     setScanning(true);
   };
 
   const handleBarcodeScanned = ({ data }: { data: string }) => {
+    if (hasScanned.current) return;
+    hasScanned.current = true;
     setScanning(false);
     const scannedCode = data.toUpperCase().trim();
     setCode(scannedCode);
     setError(null);
     setPreview(null);
-    // Auto-validate after scanning
-    setTimeout(() => handleValidateCode(scannedCode), 100);
-  };
-
-  const handleValidateCode = async (codeToValidate: string) => {
-    if (codeToValidate.length !== 6) {
-      setError('Le code scanné n\'est pas valide');
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    setPreview(null);
-
-    try {
-      const result = await teamsService.joinTeamByCode(codeToValidate);
-      setPreview(result);
-    } catch (err: any) {
-      const msg = err.message || 'Code invalide ou équipe introuvable';
-      setError(msg);
-      Toast.show({
-        type: 'error',
-        text1: 'Erreur',
-        text2: msg,
-        position: 'top',
-        visibilityTime: 3000,
-      });
-    } finally {
-      setLoading(false);
-    }
+    validateAndPreview(scannedCode);
   };
 
   const getLevelLabel = (level?: string) => {
@@ -159,7 +125,7 @@ export default function JoinTeamScreen({ navigation }: any) {
         <SafeAreaView style={styles.scannerOverlay}>
           <TouchableOpacity
             style={styles.scannerCloseButton}
-            onPress={() => setScanning(false)}
+            onPress={() => { hasScanned.current = false; setScanning(false); }}
           >
             <X size={28} color="#fff" />
           </TouchableOpacity>
@@ -287,12 +253,19 @@ export default function JoinTeamScreen({ navigation }: any) {
                   </Text>
                 </View>
               ) : (
-                <TouchableOpacity
-                  style={styles.rejoindreButton}
-                  onPress={handleRejoindre}
-                >
-                  <Text style={styles.rejoindreButtonText}>Rejoindre l'équipe</Text>
-                </TouchableOpacity>
+                <>
+                  <View style={styles.successBanner}>
+                    <Text style={styles.successBannerText}>
+                      Vous avez rejoint cette équipe !
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.rejoindreButton}
+                    onPress={handleContinuer}
+                  >
+                    <Text style={styles.rejoindreButtonText}>Continuer</Text>
+                  </TouchableOpacity>
+                </>
               )}
             </View>
           )}
@@ -505,6 +478,21 @@ const styles = StyleSheet.create({
   previewStatText: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.gray[600],
+  },
+
+  // Success banner
+  successBanner: {
+    backgroundColor: `${theme.colors.success ?? '#16a34a'}15`,
+    borderRadius: 10,
+    paddingVertical: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    alignItems: 'center',
+    marginBottom: theme.spacing.md,
+  },
+  successBannerText: {
+    fontSize: theme.fontSize.sm,
+    fontWeight: '600',
+    color: theme.colors.success ?? '#15803d',
   },
 
   // Already member
