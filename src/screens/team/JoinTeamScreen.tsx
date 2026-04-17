@@ -340,12 +340,9 @@ const styles = StyleSheet.create({
 
   // Code input row
   inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: theme.spacing.sm,
   },
   codeInput: {
-    flex: 1,
     height: 52,
     borderWidth: 1.5,
     borderColor: theme.colors.gray[300],
@@ -363,12 +360,10 @@ const styles = StyleSheet.create({
   },
   validerButton: {
     height: 52,
-    paddingHorizontal: theme.spacing.lg,
     backgroundColor: theme.colors.primary,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: 90,
   },
   validerButtonDisabled: {
     opacity: 0.5,
