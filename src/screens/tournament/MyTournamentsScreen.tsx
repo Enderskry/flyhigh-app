@@ -1,5 +1,5 @@
 // src/screens/tournament/MyTournamentsScreen.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -15,12 +15,19 @@ import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
 import { registrationsService } from '@/services/tournaments';
+import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '@/services/supabase';
 
 export default function MyTournamentsScreen({ navigation }: any) {
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadRegistrations();
+    }, [])
+  );
 
   useEffect(() => {
     let userId: string | null = null;
