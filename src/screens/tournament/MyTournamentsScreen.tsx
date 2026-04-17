@@ -23,20 +23,45 @@ export default function MyTournamentsScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    loadRegistrations();
+    let userId: string | null = null;
 
-    const subscription = supabase
-      .channel('my_registrations')
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'registrations',
-      }, () => {
-        loadRegistrations();
-      })
-      .subscribe();
+    const setup = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      userId = user?.id ?? null;
+      await loadRegistrations();
 
-    return () => { supabase.removeChannel(subscription); };
+      // Nouvelle inscription de mon équipe à un tournoi
+      const regSub = supabase
+        .channel('my_registrations')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'registrations' }, () => {
+          loadRegistrations();
+        })
+        .subscribe();
+
+      // Je rejoins une équipe via code → mon équipe est peut-être déjà inscrite
+      const memberSub = userId
+        ? supabase
+            .channel('my_team_membership')
+            .on('postgres_changes', {
+              event: 'INSERT',
+              schema: 'public',
+              table: 'team_members',
+              filter: `user_id=eq.${userId}`,
+            }, () => {
+              loadRegistrations();
+            })
+            .subscribe()
+        : null;
+
+      return () => {
+        supabase.removeChannel(regSub);
+        if (memberSub) supabase.removeChannel(memberSub);
+      };
+    };
+
+    let cleanup: (() => void) | undefined;
+    setup().then((fn) => { cleanup = fn; });
+    return () => { cleanup?.(); };
   }, []);
 
   const loadRegistrations = async () => {
