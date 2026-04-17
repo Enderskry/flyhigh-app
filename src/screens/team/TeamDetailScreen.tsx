@@ -56,7 +56,7 @@ export default function TeamDetailScreen({ route, navigation }: any) {
     if (!tournamentId) return;
     const { data: matchesData } = await supabase
       .from('match_teams')
-      .select(`*, matches(*, match_teams(*, teams(id, team_name)))`)
+      .select(`*, matches:match_id(*, match_teams(*, teams:team_id(id, team_name)))`)
       .eq('team_id', teamId);
     if (!matchesData) return;
     const sorted = matchesData
@@ -148,11 +148,11 @@ export default function TeamDetailScreen({ route, navigation }: any) {
           .from('match_teams')
           .select(`
             *,
-            matches(
+            matches:match_id(
               *,
               match_teams(
                 *,
-                teams(id, team_name)
+                teams:team_id(id, team_name)
               )
             )
           `)
