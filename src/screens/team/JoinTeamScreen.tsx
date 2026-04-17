@@ -18,13 +18,14 @@ import Toast from 'react-native-toast-message';
 import { teamsService } from '@/services/teams';
 import { Team } from '@/types';
 import { theme } from '@/styles/theme';
+import { SCREEN_NAMES } from '@/utils/constants';
 
 interface PreviewState {
   team: Team;
   alreadyMember: boolean;
 }
 
-type Props = { navigation: { goBack: () => void } };
+type Props = { navigation: { goBack: () => void; navigate: (screen: string) => void } };
 
 export default function JoinTeamScreen({ navigation }: Props) {
   const [code, setCode] = useState('');
@@ -71,7 +72,7 @@ export default function JoinTeamScreen({ navigation }: Props) {
   const handleValider = () => validateAndPreview(code);
 
   const handleContinuer = () => {
-    navigation.goBack();
+    navigation.navigate(SCREEN_NAMES.MY_TOURNAMENTS);
   };
 
   const handleScanPress = async () => {
