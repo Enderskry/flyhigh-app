@@ -338,4 +338,31 @@ export const matchesService = {
 
     return pools;
   },
+
+  async getTeamPoolAssignments(tournamentId: string): Promise<Record<string, string>> {
+    const { data: pools, error: poolsError } = await supabase
+      .from('pools')
+      .select('id, pool_name')
+      .eq('tournament_id', tournamentId)
+      .eq('phase', 1);
+
+    if (poolsError || !pools || pools.length === 0) return {};
+
+    const assignments: Record<string, string> = {};
+
+    for (const pool of pools) {
+      const { data: ptRows, error: ptError } = await supabase
+        .from('pool_teams')
+        .select('team_id')
+        .eq('pool_id', pool.id);
+
+      if (ptError || !ptRows) continue;
+
+      for (const row of ptRows) {
+        assignments[row.team_id] = pool.pool_name;
+      }
+    }
+
+    return assignments;
+  },
 };
