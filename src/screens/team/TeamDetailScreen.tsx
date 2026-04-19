@@ -52,6 +52,12 @@ export default function TeamDetailScreen({ route, navigation }: any) {
   const [poolName, setPoolName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const loadPoolName = useCallback(async () => {
+    if (!tournamentId) return;
+    const assignments = await matchesService.getTeamPoolAssignments(tournamentId);
+    setPoolName(assignments[teamId] ?? null);
+  }, [teamId, tournamentId]);
+
   const loadMatches = useCallback(async () => {
     if (!tournamentId) return;
     const { data: matchesData } = await supabase
@@ -68,7 +74,8 @@ export default function TeamDetailScreen({ route, navigation }: any) {
   useFocusEffect(
     useCallback(() => {
       loadMatches();
-    }, [loadMatches])
+      loadPoolName();
+    }, [loadMatches, loadPoolName])
   );
 
   useEffect(() => {
@@ -90,16 +97,23 @@ export default function TeamDetailScreen({ route, navigation }: any) {
       ? supabase
           .channel(`matches_team_${teamId}`)
           .on('postgres_changes', {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'matches',
+            filter: `tournament_id=eq.${tournamentId}`,
+          }, () => { loadMatches(); loadPoolName(); })
+          .on('postgres_changes', {
             event: 'UPDATE',
             schema: 'public',
             table: 'matches',
+            filter: `tournament_id=eq.${tournamentId}`,
           }, () => { loadMatches(); })
           .subscribe()
       : null;
 
     return () => {
       supabase.removeChannel(membersSub);
-      if (matchesSub) supabase.removeChannel(matchesSub);
+if (matchesSub) supabase.removeChannel(matchesSub);
     };
   }, []);
 
@@ -141,7 +155,7 @@ export default function TeamDetailScreen({ route, navigation }: any) {
         const { data: tournamentData, error: tournamentError } = tournamentResult;
         if (tournamentError) throw tournamentError;
         setTournament(tournamentData);
-        setPoolName(assignments[teamId] ?? null);
+        setPoolName(assignments[teamId] ?? null); // initial load
 
         // Matchs chargés séparément via loadMatches (useFocusEffect)
       }
