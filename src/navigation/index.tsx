@@ -27,14 +27,14 @@ import CreateTournamentScreen from '@/screens/club/CreateTournamentScreen';
 import ClubTournamentDetailScreen from '@/screens/club/ClubTournamentDetailScreen';
 import ClubMatchManagementScreen from '@/screens/club/ClubMatchManagementScreen';
 import TournamentMatchesScreen from '@/screens/tournament/TournamentMatchesScreen';
-
-
+import EditProfileScreen from '@/screens/profile/EditProfileScreen';
 
 import { useAuthStore } from '@/stores/authStore';
 
 export type RootStackParamList = {
   ClubMatchManagement: { tournamentId: string };
   TournamentMatches: { tournamentId: string; teamId: string };
+  EditProfile: undefined;
 };
 
 const Stack = createNativeStackNavigator();
@@ -157,6 +157,7 @@ export function AppNavigation() {
             <Stack.Screen name="ClubTournamentDetail" component={ClubTournamentDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="ClubMatchManagement" component={ClubMatchManagementScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="TournamentMatches" component={TournamentMatchesScreen} options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ headerShown: false, presentation: 'card' }} />
           </>
         )}
       </Stack.Navigator>
