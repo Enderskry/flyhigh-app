@@ -1,37 +1,57 @@
-// src/screens/home/ProfileScreen.tsx
-import React, { useEffect, useState } from 'react';
+// src/screens/profile/ProfileScreen.tsx
+import React, { useCallback, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Alert,
-  ActivityIndicator,
+  View, Text, StyleSheet, TouchableOpacity,
+  Alert, ActivityIndicator, ScrollView, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LogOut, User, Mail, Calendar, Building, ChevronRight } from 'lucide-react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { LogOut, Edit2, ChevronRight, Trophy } from 'lucide-react-native';
+import { format } from 'date-fns';
+import { fr } from 'date-fns/locale';
 import { authService } from '@/services/auth';
+import { profileService } from '@/services/profileService';
 import { supabase } from '@/services/supabase';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
+import { SCREEN_NAMES } from '@/utils/constants';
+import type { Profile, PlayerStats, TournamentHistoryEntry } from '@/types';
+
+const SKILL_LEVEL_LABELS: Record<string, string> = {
+  beginner: 'Débutant',
+  intermediate: 'Intermédiaire',
+  advanced: 'Avancé',
+  expert: 'Expert',
+};
+
+function getInitials(firstName?: string, lastName?: string): string {
+  const f = firstName?.trim()[0] ?? '';
+  const l = lastName?.trim()[0] ?? '';
+  return (f + l).toUpperCase() || '?';
+}
 
 export default function ProfileScreen({ navigation }: any) {
-  const [profile, setProfile] = useState<any>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [stats, setStats] = useState<PlayerStats>({ tournamentsPlayed: 0, victories: 0, podiums: 0 });
+  const [history, setHistory] = useState<TournamentHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [hasClub, setHasClub] = useState(false);
-  const [clubMode, setClubMode] = useState(false);
 
-  useEffect(() => {
-    loadProfile();
-    checkClubAccess();
-  }, []);
-
-  const loadProfile = async () => {
+  const loadAll = async () => {
+    setLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const profileData = await authService.getProfile(user.id);
-        setProfile(profileData);
+      if (!user) return;
+
+      const profileData = await authService.getProfile(user.id);
+      setProfile(profileData);
+
+      if (profileData?.user_type === 'player') {
+        const [statsData, historyData] = await Promise.all([
+          profileService.getPlayerStats(user.id),
+          profileService.getTournamentHistory(user.id),
+        ]);
+        setStats(statsData);
+        setHistory(historyData);
       }
     } catch (error: any) {
       console.error('Erreur chargement profil:', error.message);
@@ -40,18 +60,7 @@ export default function ProfileScreen({ navigation }: any) {
     }
   };
 
-  const checkClubAccess = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { data: club } = await supabase
-      .from('clubs')
-      .select('id')
-      .eq('user_id', user.id)
-      .single();
-
-    setHasClub(!!club);
-  };
+  useFocusEffect(useCallback(() => { loadAll(); }, []));
 
   const handleLogout = async () => {
     try {
@@ -69,108 +78,148 @@ export default function ProfileScreen({ navigation }: any) {
     );
   }
 
+  const isPlayer = profile?.user_type === 'player';
+
   return (
     <SafeAreaView style={commonStyles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={commonStyles.title}>Mon Profil</Text>
-      </View>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Avatar + nom */}
+        <View style={styles.heroSection}>
+          {profile?.avatar_url ? (
+            <Image source={{ uri: profile.avatar_url }} style={styles.avatarImage} />
+          ) : (
+            <View style={styles.avatarInitials}>
+              <Text style={styles.initialsText}>
+                {getInitials(profile?.first_name, profile?.last_name)}
+              </Text>
+            </View>
+          )}
 
-      <View style={styles.content}>
-        {/* Avatar */}
-        <View style={styles.avatarContainer}>
-          <View style={styles.avatar}>
-            <User size={48} color={theme.colors.white} />
-          </View>
           <Text style={styles.name}>
             {profile?.first_name} {profile?.last_name}
           </Text>
-          <View style={styles.userTypeBadge}>
-            <Text style={styles.userTypeText}>
-              {profile?.user_type === 'player' ? '👤 Joueur' : '🏢 Club'}
-            </Text>
-          </View>
-        </View>
 
-        {/* Infos */}
-        <View style={styles.infoSection}>
-          <View style={styles.infoItem}>
-            <View style={styles.infoIcon}>
-              <Mail size={20} color={theme.colors.primary} />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Email</Text>
-              <Text style={styles.infoValue}>{profile?.email}</Text>
-            </View>
-          </View>
-
-          <View style={styles.infoItem}>
-            <View style={styles.infoIcon}>
-              <Calendar size={20} color={theme.colors.primary} />
-            </View>
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Membre depuis</Text>
-              <Text style={styles.infoValue}>
-                {new Date(profile?.created_at).toLocaleDateString('fr-FR', {
-                  year: 'numeric',
-                  month: 'long',
-                })}
+          <View style={styles.badgeRow}>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {profile?.user_type === 'player' ? '👤 Joueur' : '🏢 Club'}
               </Text>
             </View>
+            {profile?.skill_level && (
+              <View style={[styles.badge, styles.badgeLevel]}>
+                <Text style={[styles.badgeText, styles.badgeLevelText]}>
+                  {SKILL_LEVEL_LABELS[profile.skill_level]}
+                </Text>
+              </View>
+            )}
           </View>
+
+          <TouchableOpacity
+            style={styles.editButton}
+            onPress={() => navigation.navigate(SCREEN_NAMES.EDIT_PROFILE)}
+          >
+            <Edit2 size={16} color={theme.colors.primary} />
+            <Text style={styles.editButtonText}>Modifier le profil</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Stats (si joueur) */}
-        {profile?.user_type === 'player' && (
-          <View style={styles.statsSection}>
-            <Text style={styles.sectionTitle}>Statistiques</Text>
+        {/* Stats joueur */}
+        {isPlayer && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Statistiques</Text>
             <View style={styles.statsGrid}>
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>0</Text>
+                <Text style={styles.statValue}>{stats.tournamentsPlayed}</Text>
                 <Text style={styles.statLabel}>Tournois</Text>
               </View>
+              <View style={styles.statDivider} />
               <View style={styles.statItem}>
-                <Text style={styles.statValue}>0</Text>
-                <Text style={styles.statLabel}>Équipes</Text>
-              </View>
-              <View style={styles.statItem}>
-                <Text style={styles.statValue}>0</Text>
+                <Text style={styles.statValue}>{stats.victories}</Text>
                 <Text style={styles.statLabel}>Victoires</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statItem}>
+                <Text style={styles.statValue}>{stats.podiums}</Text>
+                <Text style={styles.statLabel}>Podiums</Text>
               </View>
             </View>
           </View>
         )}
 
-        {/* Bouton Déconnexion */}
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={handleLogout}
-          activeOpacity={0.7}
-        >
+        {/* Historique tournois joueur */}
+        {isPlayer && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Historique des tournois</Text>
+            {history.length === 0 ? (
+              <View style={styles.emptyHistory}>
+                <Trophy size={32} color={theme.colors.gray[300]} />
+                <Text style={styles.emptyHistoryText}>Aucun tournoi pour l'instant</Text>
+              </View>
+            ) : (
+              history.map(entry => (
+                <TouchableOpacity
+                  key={entry.registrationId}
+                  style={styles.historyItem}
+                  onPress={() => navigation.navigate('TournamentDetail', { tournamentId: entry.tournamentId })}
+                >
+                  <View style={styles.historyInfo}>
+                    <Text style={styles.historyName} numberOfLines={1}>{entry.tournamentName}</Text>
+                    <Text style={styles.historyMeta}>
+                      {entry.teamName} • {entry.tournamentDate
+                        ? format(new Date(entry.tournamentDate), 'd MMM yyyy', { locale: fr })
+                        : ''}
+                    </Text>
+                  </View>
+                  <ChevronRight size={18} color={theme.colors.gray[400]} />
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        )}
+
+        {/* Infos compte */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Compte</Text>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Email</Text>
+            <Text style={styles.infoValue} numberOfLines={1}>{profile?.email}</Text>
+          </View>
+          <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
+            <Text style={styles.infoLabel}>Membre depuis</Text>
+            <Text style={styles.infoValue}>
+              {profile?.created_at
+                ? format(new Date(profile.created_at), 'MMMM yyyy', { locale: fr })
+                : '—'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Déconnexion */}
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
           <LogOut size={20} color={theme.colors.error} />
           <Text style={styles.logoutText}>Se déconnecter</Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.gray[200],
-  },
-  content: {
-    flex: 1,
+  scrollContent: {
     padding: theme.spacing.lg,
+    paddingBottom: 100,
   },
-  avatarContainer: {
+  heroSection: {
     alignItems: 'center',
     marginBottom: theme.spacing.xl,
   },
-  avatar: {
+  avatarImage: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    marginBottom: theme.spacing.md,
+  },
+  avatarInitials: {
     width: 100,
     height: 100,
     borderRadius: 50,
@@ -179,88 +228,141 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: theme.spacing.md,
   },
+  initialsText: {
+    fontSize: 38,
+    fontWeight: theme.fontWeight.bold,
+    color: theme.colors.white,
+  },
   name: {
     fontSize: theme.fontSize.xxl,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.gray[900],
-    marginBottom: theme.spacing.xs,
+    marginBottom: theme.spacing.sm,
   },
-  userTypeBadge: {
+  badgeRow: {
+    flexDirection: 'row',
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
+  badge: {
     backgroundColor: theme.colors.primary + '20',
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.xs,
     borderRadius: theme.borderRadius.full,
   },
-  userTypeText: {
+  badgeText: {
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.primary,
   },
-  infoSection: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.borderRadius.lg,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.lg,
-    ...commonStyles.shadowSm,
+  badgeLevel: {
+    backgroundColor: theme.colors.primary + '10',
+    borderWidth: 1,
+    borderColor: theme.colors.primary + '40',
   },
-  infoItem: {
+  badgeLevelText: {
+    color: theme.colors.primary,
+  },
+  editButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: theme.spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.gray[100],
+    gap: theme.spacing.xs,
+    borderWidth: 1,
+    borderColor: theme.colors.primary,
+    borderRadius: theme.borderRadius.full,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
   },
-  infoIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: theme.borderRadius.md,
-    backgroundColor: theme.colors.primary + '10',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: theme.spacing.md,
-  },
-  infoContent: {
-    flex: 1,
-  },
-  infoLabel: {
+  editButtonText: {
     fontSize: theme.fontSize.sm,
-    color: theme.colors.gray[600],
-    marginBottom: 2,
-  },
-  infoValue: {
-    fontSize: theme.fontSize.md,
     fontWeight: theme.fontWeight.semibold,
-    color: theme.colors.gray[900],
+    color: theme.colors.primary,
   },
-  statsSection: {
+  card: {
     backgroundColor: theme.colors.white,
     borderRadius: theme.borderRadius.lg,
     padding: theme.spacing.lg,
-    marginBottom: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
     ...commonStyles.shadowSm,
   },
-  sectionTitle: {
-    fontSize: theme.fontSize.lg,
+  cardTitle: {
+    fontSize: theme.fontSize.md,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.gray[900],
     marginBottom: theme.spacing.md,
   },
   statsGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    alignItems: 'center',
   },
   statItem: {
+    flex: 1,
     alignItems: 'center',
+  },
+  statDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: theme.colors.gray[200],
   },
   statValue: {
     fontSize: theme.fontSize.xxl,
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.primary,
-    marginBottom: theme.spacing.xs,
   },
   statLabel: {
     fontSize: theme.fontSize.sm,
-    color: theme.colors.gray[600],
+    color: theme.colors.gray[500],
+    marginTop: 2,
+  },
+  emptyHistory: {
+    alignItems: 'center',
+    paddingVertical: theme.spacing.lg,
+    gap: theme.spacing.sm,
+  },
+  emptyHistoryText: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.gray[400],
+  },
+  historyItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: theme.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.gray[100],
+  },
+  historyInfo: {
+    flex: 1,
+  },
+  historyName: {
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.gray[900],
+  },
+  historyMeta: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.gray[500],
+    marginTop: 2,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: theme.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.gray[100],
+  },
+  infoLabel: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.gray[500],
+  },
+  infoValue: {
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.gray[800],
+    maxWidth: '60%',
+    textAlign: 'right',
   },
   logoutButton: {
     flexDirection: 'row',
@@ -272,36 +374,12 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.error,
     borderRadius: theme.borderRadius.lg,
     paddingVertical: theme.spacing.md,
-    marginTop: 'auto',
-    marginBottom: 'auto',
+    marginTop: theme.spacing.sm,
     ...commonStyles.shadowSm,
   },
   logoutText: {
     fontSize: theme.fontSize.md,
     fontWeight: theme.fontWeight.semibold,
     color: theme.colors.error,
-  },
-  section: {
-    marginBottom: theme.spacing.xl,
-  },
-  clubToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: theme.colors.primary + '10',
-    padding: theme.spacing.md,
-    borderRadius: theme.borderRadius.lg,
-    borderWidth: 2,
-    borderColor: theme.colors.primary,
-  },
-  clubToggleContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  clubToggleText: {
-    fontSize: theme.fontSize.md,
-    fontWeight: theme.fontWeight.semibold,
-    color: theme.colors.primary,
   },
 });
