@@ -18,6 +18,7 @@ export interface Profile {
   last_name?: string;
   phone?: string;
   avatar_url?: string;
+  skill_level?: SkillLevel;
   created_at: string;
   updated_at: string;
 }
@@ -243,4 +244,21 @@ export interface TournamentFilters {
 export interface CreateRegistrationData {
   tournament_id: string;
   team_id: string;
+}
+
+// ─── Profil utilisateur enrichi ───────────────────────────────────────────────
+export type SkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'expert';
+
+export interface PlayerStats {
+  tournamentsPlayed: number;
+  victories: number;
+  podiums: number;
+}
+
+export interface TournamentHistoryEntry {
+  registrationId: string;
+  tournamentId: string;
+  tournamentName: string;
+  tournamentDate: string;
+  teamName: string;
 }
