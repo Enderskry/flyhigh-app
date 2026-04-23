@@ -261,4 +261,5 @@ export interface TournamentHistoryEntry {
   tournamentName: string;
   tournamentDate: string;
   teamName: string;
+  finalRank?: number;
 }

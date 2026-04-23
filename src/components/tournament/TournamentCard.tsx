@@ -2,7 +2,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Calendar, MapPin, Users, DollarSign, Trophy } from 'lucide-react-native';
-import { Tournament } from '@/types/tournament';
+import { Tournament } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 

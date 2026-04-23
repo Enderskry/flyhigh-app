@@ -27,7 +27,10 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
   const [numPools, setNumPools] = useState('3');
   const [loading, setLoading] = useState(true);
   const [phase1Done, setPhase1Done] = useState(false);
+  const [phase2Done, setPhase2Done] = useState(false);
   const [phase2Exists, setPhase2Exists] = useState(false);
+  const [isFinalized, setIsFinalized] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<MatchWithTeams | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
 
@@ -61,6 +64,17 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
         const done = await matchesService.allMatchesFinished(tournamentId, 1);
         setPhase1Done(done);
       }
+      if (p2.length > 0) {
+        const done2 = await matchesService.allMatchesFinished(tournamentId, 2);
+        setPhase2Done(done2);
+      }
+
+      const { data: tournament } = await supabase
+        .from('tournaments')
+        .select('status')
+        .eq('id', tournamentId)
+        .single();
+      setIsFinalized(tournament?.status === 'finished');
     } catch (err) {
       console.error('[loadData] error:', err);
       Toast.show({ type: 'error', text1: 'Erreur de chargement', position: 'bottom' });
@@ -131,7 +145,37 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
         const done = await matchesService.allMatchesFinished(tournamentId, 1);
         setPhase1Done(done);
       }
+      if (p2.length > 0) {
+        const done2 = await matchesService.allMatchesFinished(tournamentId, 2);
+        setPhase2Done(done2);
+      }
     } catch {}
+  };
+
+  const handleFinalizeTournament = async () => {
+    Alert.alert(
+      'Finaliser le tournoi',
+      'Cette action est irréversible. Les classements finaux seront calculés et les statistiques des équipes mises à jour.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Finaliser',
+          style: 'destructive',
+          onPress: async () => {
+            setFinalizing(true);
+            try {
+              await matchesService.finalizeTournament(tournamentId);
+              setIsFinalized(true);
+              Toast.show({ type: 'success', text1: 'Tournoi finalisé !', text2: 'Les classements ont été enregistrés.', position: 'bottom' });
+            } catch (err: any) {
+              Toast.show({ type: 'error', text1: 'Erreur', text2: err.message, position: 'bottom' });
+            } finally {
+              setFinalizing(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleSaveScore = async (
@@ -272,6 +316,27 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
           <View style={{ height: 100 }} />
         </ScrollView>
       </ScrollView>
+
+      {/* Bouton Finaliser le tournoi */}
+      {!isFinalized && (phase2Done || (phase1Done && !phase2Exists && phase1Pools.length > 0)) && (
+        <View style={styles.finalizeBar}>
+          <TouchableOpacity
+            style={[styles.finalizeBtn, finalizing && styles.finalizeBtnDisabled]}
+            onPress={handleFinalizeTournament}
+            disabled={finalizing}
+          >
+            {finalizing
+              ? <ActivityIndicator size="small" color={theme.colors.white} />
+              : <Text style={styles.finalizeBtnText}>🏆 Finaliser le tournoi</Text>
+            }
+          </TouchableOpacity>
+        </View>
+      )}
+      {isFinalized && (
+        <View style={styles.finalizeBar}>
+          <Text style={styles.finalizedText}>✅ Tournoi finalisé</Text>
+        </View>
+      )}
 
       <ScoreEntryModal
         visible={modalVisible}
@@ -508,5 +573,32 @@ const styles = StyleSheet.create({
   standingStats: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.gray[600],
+  },
+  finalizeBar: {
+    padding: theme.spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.gray[200],
+    backgroundColor: theme.colors.white,
+  },
+  finalizeBtn: {
+    backgroundColor: theme.colors.primary,
+    borderRadius: theme.borderRadius.lg,
+    paddingVertical: theme.spacing.md,
+    alignItems: 'center',
+  },
+  finalizeBtnDisabled: {
+    backgroundColor: theme.colors.gray[300],
+  },
+  finalizeBtnText: {
+    color: theme.colors.white,
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.bold,
+  },
+  finalizedText: {
+    textAlign: 'center',
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.success,
+    paddingVertical: theme.spacing.sm,
   },
 });

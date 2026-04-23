@@ -339,6 +339,81 @@ export const matchesService = {
     return pools;
   },
 
+  /**
+   * Finalise un tournoi : calcule les classements finaux, stocke final_rank
+   * dans registrations, met à jour les stats des équipes, passe le tournoi à 'finished'.
+   */
+  async finalizeTournament(tournamentId: string): Promise<void> {
+    // Vérifier si une Phase 2 existe
+    const { data: phase2Pools } = await supabase
+      .from('pools')
+      .select('id')
+      .eq('tournament_id', tournamentId)
+      .eq('phase', 2);
+
+    const hasPhase2 = phase2Pools && phase2Pools.length > 0;
+    const finalPhase: 1 | 2 = hasPhase2 ? 2 : 1;
+
+    // Récupérer les standings finaux par poule
+    const pools = await matchesService.getPoolsWithDetails(tournamentId, finalPhase);
+
+    // Calculer le classement final de chaque équipe
+    const finalRanks: { teamId: string; rank: number }[] = [];
+    for (const pool of pools) {
+      const rankStart = pool.pool_rank_start ?? 1;
+      pool.standings.forEach((standing, idx) => {
+        finalRanks.push({ teamId: standing.team_id, rank: rankStart + idx });
+      });
+    }
+
+    // Récupérer les registrations confirmées pour ce tournoi
+    const { data: registrations, error: regError } = await supabase
+      .from('registrations')
+      .select('id, team_id')
+      .eq('tournament_id', tournamentId)
+      .eq('is_confirmed', true);
+
+    if (regError) throw regError;
+
+    // Mettre à jour final_rank dans registrations + stats des équipes
+    for (const reg of registrations ?? []) {
+      const rankEntry = finalRanks.find(r => r.teamId === reg.team_id);
+      if (!rankEntry) continue;
+
+      const rank = rankEntry.rank;
+
+      // Stocker le classement final
+      await supabase
+        .from('registrations')
+        .update({ final_rank: rank })
+        .eq('id', reg.id);
+
+      // Incrémenter les stats de l'équipe
+      const { data: team } = await supabase
+        .from('teams')
+        .select('tournaments_played, tournaments_won, tournaments_podium')
+        .eq('id', reg.team_id)
+        .single();
+
+      if (team) {
+        await supabase
+          .from('teams')
+          .update({
+            tournaments_played: (team.tournaments_played ?? 0) + 1,
+            tournaments_won: (team.tournaments_won ?? 0) + (rank === 1 ? 1 : 0),
+            tournaments_podium: (team.tournaments_podium ?? 0) + (rank <= 3 ? 1 : 0),
+          })
+          .eq('id', reg.team_id);
+      }
+    }
+
+    // Passer le tournoi à 'finished'
+    await supabase
+      .from('tournaments')
+      .update({ status: 'finished' })
+      .eq('id', tournamentId);
+  },
+
   async getTeamPoolAssignments(tournamentId: string): Promise<Record<string, string>> {
     const { data: pools, error: poolsError } = await supabase
       .from('pools')

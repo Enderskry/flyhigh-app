@@ -24,6 +24,14 @@ const SKILL_LEVEL_LABELS: Record<string, string> = {
   expert: 'Expert',
 };
 
+function getMedal(rank?: number): string {
+  if (rank === 1) return '🥇';
+  if (rank === 2) return '🥈';
+  if (rank === 3) return '🥉';
+  if (rank !== undefined) return `${rank}e`;
+  return '';
+}
+
 function getInitials(firstName?: string, lastName?: string): string {
   const f = firstName?.trim()[0] ?? '';
   const l = lastName?.trim()[0] ?? '';
@@ -170,6 +178,9 @@ export default function ProfileScreen({ navigation }: any) {
                         : ''}
                     </Text>
                   </View>
+                  {entry.finalRank !== undefined && (
+                    <Text style={styles.historyMedal}>{getMedal(entry.finalRank)}</Text>
+                  )}
                   <ChevronRight size={18} color={theme.colors.gray[400]} />
                 </TouchableOpacity>
               ))
@@ -344,6 +355,10 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     color: theme.colors.gray[500],
     marginTop: 2,
+  },
+  historyMedal: {
+    fontSize: 20,
+    marginRight: theme.spacing.xs,
   },
   infoRow: {
     flexDirection: 'row',

@@ -56,23 +56,34 @@ export const profileService = {
   },
 
   async getPlayerStats(userId: string): Promise<PlayerStats> {
-    const { data: memberships, error } = await supabase
+    const { data: memberships, error: memberError } = await supabase
       .from('team_members')
-      .select('teams(tournaments_played, tournaments_won, tournaments_podium)')
+      .select('team_id')
       .eq('user_id', userId)
       .eq('is_active', true);
 
+    if (memberError) throw memberError;
+    if (!memberships || memberships.length === 0) {
+      return { tournamentsPlayed: 0, victories: 0, podiums: 0 };
+    }
+
+    const teamIds = memberships.map(m => m.team_id);
+
+    const { data: registrations, error } = await supabase
+      .from('registrations')
+      .select('final_rank')
+      .in('team_id', teamIds)
+      .eq('is_confirmed', true)
+      .not('final_rank', 'is', null);
+
     if (error) throw error;
 
-    return (memberships ?? []).reduce<PlayerStats>(
-      (acc, m) => {
-        const team = m.teams as any;
-        return {
-          tournamentsPlayed: acc.tournamentsPlayed + (team?.tournaments_played ?? 0),
-          victories: acc.victories + (team?.tournaments_won ?? 0),
-          podiums: acc.podiums + (team?.tournaments_podium ?? 0),
-        };
-      },
+    return (registrations ?? []).reduce<PlayerStats>(
+      (acc, r) => ({
+        tournamentsPlayed: acc.tournamentsPlayed + 1,
+        victories: acc.victories + (r.final_rank === 1 ? 1 : 0),
+        podiums: acc.podiums + ((r.final_rank ?? 99) <= 3 ? 1 : 0),
+      }),
       { tournamentsPlayed: 0, victories: 0, podiums: 0 }
     );
   },
@@ -91,9 +102,10 @@ export const profileService = {
 
     const { data: registrations, error: regError } = await supabase
       .from('registrations')
-      .select('id, tournament_id, team_id, tournaments(title, tournament_date), teams(team_name)')
+      .select('id, tournament_id, team_id, final_rank, tournaments(title, tournament_date), teams(team_name)')
       .in('team_id', teamIds)
       .eq('is_confirmed', true)
+      .not('final_rank', 'is', null)
       .order('registered_at', { ascending: false })
       .limit(5);
 
@@ -108,6 +120,7 @@ export const profileService = {
         tournamentName: tournament?.title ?? 'Tournoi',
         tournamentDate: tournament?.tournament_date ?? '',
         teamName: team?.team_name ?? '',
+        finalRank: r.final_rank ?? undefined,
       };
     });
   },
