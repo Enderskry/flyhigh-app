@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -21,6 +22,7 @@ import {
   Phone,
   Mail,
   List,
+  Share2,
 } from 'lucide-react-native';
 import { Tournament } from '@/types/index';
 import { tournamentsService } from '@/services/tournaments';
@@ -81,6 +83,14 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleShare = async () => {
+    const url = `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/tournament?id=${tournamentId}`;
+    await Share.share({
+      message: `Rejoins le tournoi "${tournament?.title}" sur FlyHigh ! ${url}`,
+      url,
+    });
   };
 
   const handleRegister = () => {
@@ -178,7 +188,13 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
           <ArrowLeft size={24} color={theme.colors.gray[900]} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Détail du tournoi</Text>
-        <View style={{ width: 40 }} />
+        <TouchableOpacity
+          onPress={handleShare}
+          style={styles.backButton}
+          disabled={!tournament}
+        >
+          <Share2 size={22} color={tournament ? theme.colors.gray[900] : theme.colors.gray[300]} />
+        </TouchableOpacity>
       </View>
 
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
