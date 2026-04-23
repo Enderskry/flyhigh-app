@@ -1,6 +1,6 @@
 // src/navigation/index.tsx
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, LinkingOptions } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Home, Trophy, User, Building, PlusCircle, QrCode } from 'lucide-react-native';
@@ -32,9 +32,19 @@ import EditProfileScreen from '@/screens/profile/EditProfileScreen';
 import { useAuthStore } from '@/stores/authStore';
 
 export type RootStackParamList = {
+  TournamentDetail: { tournamentId: string };
   ClubMatchManagement: { tournamentId: string };
   TournamentMatches: { tournamentId: string; teamId: string };
   EditProfile: undefined;
+};
+
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['flyhigh://'],
+  config: {
+    screens: {
+      TournamentDetail: 'tournament/:tournamentId',
+    },
+  },
 };
 
 const Stack = createNativeStackNavigator();
@@ -136,7 +146,7 @@ export function AppNavigation() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {!session ? (
           <>
