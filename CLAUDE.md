@@ -1,0 +1,65 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+```bash
+npm install          # Install dependencies
+npm start            # expo start --tunnel (default dev server)
+npm run start:lan    # Start with LAN host (IP 192.168.1.18)
+npm run android      # Start and target Android
+npm run ios          # Start and target iOS
+npm run web          # Start and target Web
+```
+
+No test suite is configured in this project.
+
+## Path Aliases
+
+`@/*` maps to `./src/*` (configured in both tsconfig.json and babel.config.js).
+
+## Architecture
+
+**FlyHigh** is a sports tournament management app with two distinct user roles: **Players** and **Clubs**. This distinction drives the entire navigation and feature split.
+
+### Dual-role navigation (`src/navigation/index.tsx`)
+
+On login, the app checks whether the authenticated user has a record in the `clubs` table. If yes → Club tab layout (3 tabs: ClubHome, CreateTournament, Profile). If no → Player tab layout (4 tabs: Home, MyTournaments, JoinTeam, Profile). Modal stack screens (TournamentDetail, TeamDetail, ClubMatchManagement, etc.) are layered on top of the tabs in a single native stack.
+
+### State management (`src/stores/`)
+
+Three Zustand stores:
+- **authStore** — session, user, profile (populated on auth state change in `App.tsx`)
+- **teamsStore** — local team list and selected team; mutations go through the store
+- **tournamentsStore** — async fetch/search from Supabase; filters live here
+
+Stores are the single source of truth. Screens call store actions rather than hitting services directly (except for one-off mutations where stores aren't involved).
+
+### Backend (`src/services/`)
+
+All backend calls go through Supabase (`src/services/supabase.ts`). The client is initialized with `AsyncStorage` for session persistence and auto-refresh. Credentials come from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env`.
+
+Service files by domain:
+- `auth.ts` — sign up (creates profile + optional club row), sign in, profile fetch
+- `teams.ts` / `tournaments.ts` / `matches.ts` — domain CRUD and queries
+
+Several screens use **Supabase Realtime** subscriptions for live updates (matches, team members). These are set up inside `useFocusEffect` so subscriptions are torn down when the screen loses focus.
+
+### Key DB tables
+
+`profiles`, `clubs`, `tournaments`, `teams`, `team_members`, `registrations`, `pools`, `pool_teams`, `matches`, `match_teams`, `standings`, `notifications`
+
+Matches queries require explicit FK joins because there are multiple foreign keys between tables — always specify the relation name in Supabase `select()` calls to avoid ambiguity errors.
+
+### Polyfills
+
+`src/polyfills.ts` must be imported first in `App.tsx` (before Supabase) to patch `URL`, `URLSearchParams`, and other globals missing from the Hermes JS engine.
+
+### UI conventions
+
+- Icons: `lucide-react-native`
+- Toasts: `react-native-toast-message` (configured in `App.tsx` with custom success/error/info renderers)
+- Forms: `react-hook-form`
+- Date utilities: `date-fns`
+- Colors and screen name constants: `src/utils/constants.ts`

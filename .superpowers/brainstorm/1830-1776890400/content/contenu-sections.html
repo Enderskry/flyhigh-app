@@ -1,0 +1,112 @@
+<h2>Contenu des sections — qu'est-ce qu'on affiche ?</h2>
+<p class="subtitle">Option C choisie : vue lecture + écran édition séparé. Voici le détail de chaque section. Clique sur tout ce que tu veux inclure.</p>
+
+<div class="section">
+  <h3>📸 Section Avatar</h3>
+  <div class="options" data-multiselect>
+    <div class="option" data-choice="avatar-photo" onclick="toggleSelect(this)">
+      <div class="letter">1</div>
+      <div class="content">
+        <h3>Photo depuis la galerie</h3>
+        <p>expo-image-picker → upload Supabase Storage. La photo remplace l'icône User actuelle.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="avatar-initiales" onclick="toggleSelect(this)">
+      <div class="letter">2</div>
+      <div class="content">
+        <h3>Initiales en fallback</h3>
+        <p>Si pas de photo : cercle coloré avec "AM" (Alec Martin). Plus propre que l'icône générique actuelle.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>✏️ Écran d'édition (modal ou nouvel écran)</h3>
+  <div class="options" data-multiselect>
+    <div class="option" data-choice="edit-prenom-nom" onclick="toggleSelect(this)">
+      <div class="letter">A</div>
+      <div class="content">
+        <h3>Prénom + Nom</h3>
+        <p>Les champs de base, déjà dans le profil Supabase.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="edit-niveau" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content">
+        <h3>Niveau de jeu (joueurs)</h3>
+        <p>Débutant / Intermédiaire / Avancé / Expert. Affiché comme badge sur le profil.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="edit-ville" onclick="toggleSelect(this)">
+      <div class="letter">C</div>
+      <div class="content">
+        <h3>Ville</h3>
+        <p>Champ texte libre. Affiché sous le nom sur le profil.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>📊 Section Statistiques (joueurs uniquement)</h3>
+  <div class="options" data-multiselect>
+    <div class="option" data-choice="stats-tournois" onclick="toggleSelect(this)">
+      <div class="letter">1</div>
+      <div class="content">
+        <h3>Tournois joués</h3>
+        <p>Nombre de registrations confirmées. Données réelles depuis Supabase (actuellement hardcodé à 0).</p>
+      </div>
+    </div>
+    <div class="option" data-choice="stats-victoires" onclick="toggleSelect(this)">
+      <div class="letter">2</div>
+      <div class="content">
+        <h3>Victoires (1ère place)</h3>
+        <p>Calculé depuis les standings des tournois terminés.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="stats-podiums" onclick="toggleSelect(this)">
+      <div class="letter">3</div>
+      <div class="content">
+        <h3>Podiums (top 3)</h3>
+        <p>Déjà présent dans le type Team (tournaments_podium).</p>
+      </div>
+    </div>
+    <div class="option" data-choice="stats-equipes" onclick="toggleSelect(this)">
+      <div class="letter">4</div>
+      <div class="content">
+        <h3>Équipes créées / rejointes</h3>
+        <p>Nombre d'équipes dont l'utilisateur fait partie.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>🏆 Section Historique des tournois</h3>
+  <div class="options" data-multiselect>
+    <div class="option" data-choice="histo-liste" onclick="toggleSelect(this)">
+      <div class="letter">A</div>
+      <div class="content">
+        <h3>Liste des tournois participés</h3>
+        <p>Nom du tournoi, date, équipe, résultat (classement final). Limité aux 5 derniers sur le profil.</p>
+      </div>
+    </div>
+    <div class="option" data-choice="histo-medaille" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content">
+        <h3>Médaille / classement visible</h3>
+        <p>🥇🥈🥉 selon le classement, ou simplement "Xème place".</p>
+      </div>
+    </div>
+    <div class="option" data-choice="histo-navigation" onclick="toggleSelect(this)">
+      <div class="letter">C</div>
+      <div class="content">
+        <h3>Lien vers le détail du tournoi</h3>
+        <p>Chaque entrée est cliquable et navigue vers TournamentDetailScreen.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="subtitle">Sélectionne tout ce que tu veux inclure (multi-sélection), puis réponds dans le terminal.</p>

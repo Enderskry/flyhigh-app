@@ -24,7 +24,35 @@
       "mcp__plugin_claude-mem_mcp-search__smart_search",
       "Bash(python3 *)",
       "Bash(cat metro.config.js)",
-      "Bash(cat metro.config.ts)"
+      "Bash(cat metro.config.ts)",
+      "Bash(git -C /c/Users/Alec/Documents/GitHub/flyhigh-app log --oneline)",
+      "Read(//c/Users/Alec/Documents/GitHub/src/services/**)",
+      "Bash(sed -n '342,375p' \"C:/Users/Alec/Documents/GitHub/flyhigh-app/src/services/matches.ts\")",
+      "mcp__plugin_claude-mem_mcp-search__timeline",
+      "mcp__plugin_claude-mem_mcp-search__search",
+      "Bash(curl -s \"http://localhost:37777/api/context/inject?project=flyhigh-app&full=true\")",
+      "Read(//c/Users/Alec/**)",
+      "Bash(sqlite3 ~/.claude-mem/claude-mem.db \"SELECT SUM\\(discovery_tokens\\) FROM observations WHERE project = 'flyhigh-app';\")",
+      "Bash(curl -s \"http://localhost:37777/api/search?query=*&limit=1\")",
+      "Bash(curl *)",
+      "Bash(git *)",
+      "Bash(C:/Users/Alec/.claude/plugins/cache/claude-plugins-official/superpowers/5.0.7/scripts/start-server.sh *)",
+      "Bash(bash *)",
+      "Bash(BRAINSTORM_PORT=8765 bash *)"
+    ]
+  },
+  "hooks": {
+    "PreCompact": [
+      {
+        "matcher": "manual|auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/hooks/pre-compact.sh",
+            "timeout": 5000
+          }
+        ]
+      }
     ]
   }
 }
