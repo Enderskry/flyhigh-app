@@ -86,7 +86,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   };
 
   const handleShare = async () => {
-    const url = `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/tournament?id=${tournamentId}`;
+    const url = `https://enderskry.github.io/flyhigh-app/tournament.html?id=${tournamentId}`;
     await Share.share({
       message: `Rejoins le tournoi "${tournament?.title}" sur FlyHigh ! ${url}`,
       url,

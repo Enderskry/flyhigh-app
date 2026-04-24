@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlyHigh</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8fafc; color: #1a1a2e; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; padding: 40px 16px; }
+    .card { background: white; border-radius: 16px; padding: 32px 24px; max-width: 400px; width: 100%; box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+    .brand { font-size: 18px; font-weight: 700; color: #6366f1; margin-bottom: 24px; }
+    .emoji { font-size: 32px; margin-bottom: 8px; }
+    h1 { font-size: 22px; font-weight: 700; margin-bottom: 16px; line-height: 1.3; }
+    .meta { display: flex; flex-direction: column; gap: 6px; margin-bottom: 28px; color: #64748b; font-size: 15px; }
+    .btn { display: block; background: #6366f1; color: white; text-align: center; padding: 14px; border-radius: 12px; font-size: 16px; font-weight: 600; text-decoration: none; margin-bottom: 12px; }
+    .fallback { display: none; text-align: center; margin-top: 20px; }
+    .fallback p { color: #94a3b8; font-size: 14px; margin-bottom: 12px; }
+    .store-links { display: flex; justify-content: center; gap: 16px; }
+    .store-links a { color: #6366f1; font-size: 14px; }
+    .error { text-align: center; padding: 40px 0; }
+    .error .emoji { font-size: 48px; margin-bottom: 16px; }
+    .error p { color: #64748b; font-size: 16px; }
+    .loading { text-align: center; padding: 40px 0; color: #94a3b8; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <div class="card" id="card">
+    <div class="loading">Chargement...</div>
+  </div>
+  <script>
+    const SUPABASE_URL = 'https://exbvfobuwbbgxjulxryi.supabase.co';
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+
+    const typeEmoji = { beach: '🏖️', green: '🌱', indoor: '🏢' };
+    const genderLabel = { mixed: 'Mixte', male: 'Masculin' };
+
+    function formatDate(dateStr) {
+      if (!dateStr) return '';
+      return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function renderTournament(t) {
+      const emoji = typeEmoji[t.tournament_type] || '🏐';
+      const gender = genderLabel[t.gender] || 'Féminin';
+      const deepLink = 'flyhigh://tournament/' + t.id;
+      const date = formatDate(t.tournament_date);
+
+      document.getElementById('card').innerHTML = `
+        <div class="brand">🏐 FlyHigh</div>
+        <div class="emoji">${emoji}</div>
+        <h1>${t.title}</h1>
+        <div class="meta">
+          ${date ? `<span>📅 ${date}</span>` : ''}
+          ${t.venue_name ? `<span>📍 ${t.venue_name}</span>` : ''}
+          ${t.venue_address ? `<span>${t.venue_address}</span>` : ''}
+          <span>👥 ${t.format} · ${gender}</span>
+        </div>
+        <a class="btn" href="${deepLink}">Ouvrir dans FlyHigh</a>
+        <div class="fallback" id="fallback">
+          <p>Pas encore l'application ?</p>
+          <div class="store-links">
+            <a href="#">App Store</a>
+            <a href="#">Google Play</a>
+          </div>
+        </div>
+      `;
+
+      document.title = t.title + ' — FlyHigh';
+      window.location = deepLink;
+      setTimeout(function () {
+        var fb = document.getElementById('fallback');
+        if (fb) fb.style.display = 'block';
+      }, 2000);
+    }
+
+    function renderError() {
+      document.getElementById('card').innerHTML = `
+        <div class="error">
+          <div class="emoji">🏐</div>
+          <p>Tournoi introuvable.</p>
+        </div>
+      `;
+    }
+
+    if (!id) {
+      renderError();
+    } else {
+      fetch(SUPABASE_URL + '/functions/v1/tournament?id=' + encodeURIComponent(id))
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          if (data.error) { renderError(); } else { renderTournament(data); }
+        })
+        .catch(function () { renderError(); });
+    }
+  </script>
+</body>
+</html>
