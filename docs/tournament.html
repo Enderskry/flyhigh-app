@@ -35,6 +35,13 @@
     const typeEmoji = { beach: '🏖️', green: '🌱', indoor: '🏢' };
     const genderLabel = { mixed: 'Mixte', male: 'Masculin' };
 
+    // Les données du tournoi sont saisies par les clubs : toujours les échapper avant innerHTML
+    function escapeHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
     function formatDate(dateStr) {
       if (!dateStr) return '';
       return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -43,20 +50,20 @@
     function renderTournament(t) {
       const emoji = typeEmoji[t.tournament_type] || '🏐';
       const gender = genderLabel[t.gender] || 'Féminin';
-      const deepLink = 'flyhigh://tournament/' + t.id;
+      const deepLink = 'flyhigh://tournament/' + encodeURIComponent(t.id);
       const date = formatDate(t.tournament_date);
 
       document.getElementById('card').innerHTML = `
         <div class="brand">🏐 FlyHigh</div>
         <div class="emoji">${emoji}</div>
-        <h1>${t.title}</h1>
+        <h1>${escapeHtml(t.title)}</h1>
         <div class="meta">
-          ${date ? `<span>📅 ${date}</span>` : ''}
-          ${t.venue_name ? `<span>📍 ${t.venue_name}</span>` : ''}
-          ${t.venue_address ? `<span>${t.venue_address}</span>` : ''}
-          <span>👥 ${t.format} · ${gender}</span>
+          ${date ? `<span>📅 ${escapeHtml(date)}</span>` : ''}
+          ${t.venue_name ? `<span>📍 ${escapeHtml(t.venue_name)}</span>` : ''}
+          ${t.venue_address ? `<span>${escapeHtml(t.venue_address)}</span>` : ''}
+          <span>👥 ${escapeHtml(t.format)} · ${gender}</span>
         </div>
-        <a class="btn" href="${deepLink}">Ouvrir dans FlyHigh</a>
+        <a class="btn" href="${escapeHtml(deepLink)}">Ouvrir dans FlyHigh</a>
         <div class="fallback" id="fallback">
           <p>Pas encore l'application ?</p>
           <div class="store-links">
