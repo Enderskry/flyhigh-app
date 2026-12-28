@@ -154,7 +154,7 @@ export default function CreateTournamentScreen({ navigation }: any) {
         type: 'success',
         text1: `"${title}" créé avec succès !`,
         position: 'bottom',
-        visibilityTime: 80000,
+        visibilityTime: 4000,
         swipeable: true,
         bottomOffset: 100,
 

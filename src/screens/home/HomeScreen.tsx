@@ -16,12 +16,14 @@ import { useTournamentsStore } from '@/stores/tournamentsStore';
 import TournamentCard from '@/components/tournament/TournamentCard';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
-import { TournamentType } from '@/types/index';
+import { TournamentGender, TournamentType } from '@/types/index';
+import { TOURNAMENT_GENDERS } from '@/utils/constants';
 
 export default function HomeScreen({ navigation }: any) {
   const { tournaments, loading, fetchTournaments, searchTournaments, setFilters, filters } = useTournamentsStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<TournamentType | 'Tous'>('Tous');
+  const [showGenderFilter, setShowGenderFilter] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -45,11 +47,14 @@ export default function HomeScreen({ navigation }: any) {
 
   const handleFilterPress = (filter: TournamentType | 'Tous') => {
     setActiveFilter(filter);
-    if (filter === 'Tous') {
-      setFilters({});
-    } else {
-      setFilters({ type: filter });
-    }
+    setSearchQuery(''); // la recherche ne tient pas compte des filtres
+    setFilters({ ...filters, type: filter === 'Tous' ? undefined : filter });
+  };
+
+  const handleGenderPress = (gender: TournamentGender) => {
+    setSearchQuery('');
+    // Un second appui sur le filtre actif le retire
+    setFilters({ ...filters, gender: filters.gender === gender ? undefined : gender });
   };
 
   const handleTournamentPress = (tournamentId: string) => {
@@ -108,8 +113,13 @@ export default function HomeScreen({ navigation }: any) {
             placeholderTextColor={theme.colors.gray[400]}
           />
         </View>
-        <TouchableOpacity style={styles.filterIconButton}>
-          <Filter size={20} color={theme.colors.primary} />
+        <TouchableOpacity
+          style={[styles.filterIconButton, !!filters.gender && styles.filterButtonActive]}
+          onPress={() => setShowGenderFilter((visible) => !visible)}
+          accessibilityRole="button"
+          accessibilityLabel="Filtrer par catégorie"
+        >
+          <Filter size={20} color={filters.gender ? theme.colors.white : theme.colors.primary} />
         </TouchableOpacity>
       </View>
 
@@ -120,6 +130,23 @@ export default function HomeScreen({ navigation }: any) {
         {renderFilterButton('green', '🌱', 'Green')}
         {renderFilterButton('indoor', '🏢', 'Salle')}
       </View>
+
+      {showGenderFilter && (
+        <View style={styles.filtersContainer}>
+          {TOURNAMENT_GENDERS.map(({ value, label }) => (
+            <TouchableOpacity
+              key={value}
+              style={[styles.filterButton, filters.gender === value && styles.filterButtonActive]}
+              onPress={() => handleGenderPress(value)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.filterText, filters.gender === value && styles.filterTextActive]}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {/* List */}
       <FlatList
