@@ -1,5 +1,5 @@
 // src/screens/team/CreateTeamScreen.tsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -17,10 +17,10 @@ import Button from '@/components/ui/Button';
 import LevelSelector from '@/components/team/LevelSelector';
 import { teamsService } from '@/services/teams';
 import { useTeamsStore } from '@/stores/teamsStore';
-import { TeamLevel } from '@/types';
+import { Team, TeamLevel } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
-import { supabase } from '@/services/supabase';
+import { registrationsService } from '@/services/tournaments';
 import Toast from 'react-native-toast-message';
 
 export default function CreateTeamScreen({ navigation, route }: any) {
@@ -34,6 +34,64 @@ export default function CreateTeamScreen({ navigation, route }: any) {
   const [teamLevel, setTeamLevel] = useState<TeamLevel>('intermediate');
   const [members, setMembers] = useState(['', '', '', '']);
   const [loading, setLoading] = useState(false);
+
+  const [myTeams, setMyTeams] = useState<Team[]>([]);
+
+  useEffect(() => {
+    if (!cameFromTournament) return;
+    teamsService.getMyTeams()
+      .then(setMyTeams)
+      .catch((error) => console.error('Erreur chargement équipes:', error));
+  }, [cameFromTournament]);
+
+  const goToMyTournaments = () => {
+    navigation.reset({
+      index: 0,
+      routes: [
+        {
+          name: 'Tabs',
+          state: {
+            routes: [
+              { name: 'Home' },
+              { name: 'MyTournaments' },
+            ],
+            index: 1,
+          },
+        },
+      ],
+    });
+  };
+
+  const handleRegisterExistingTeam = async (team: Team) => {
+    setLoading(true);
+    try {
+      await registrationsService.registerToTournament({
+        tournament_id: tournamentId,
+        team_id: team.id,
+      });
+
+      Toast.show({
+        type: 'success',
+        text1: 'Inscription confirmée ! 🎉',
+        text2: `"${team.team_name}" inscrite à ${tournamentName || 'le tournoi'}`,
+        position: 'bottom',
+        visibilityTime: 4000,
+        bottomOffset: 60,
+      });
+
+      goToMyTournaments();
+    } catch (error: any) {
+      Toast.show({
+        type: 'error',
+        text1: 'Erreur',
+        text2: error.message || "Impossible d'inscrire l'équipe",
+        position: 'top',
+        visibilityTime: 4000,
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleAddMember = () => {
     if (members.length < 10) {
@@ -78,6 +136,11 @@ export default function CreateTeamScreen({ navigation, route }: any) {
 
     setLoading(true);
     try {
+      // Vérifier avant de créer l'équipe, pour ne pas en laisser une inutile
+      if (cameFromTournament) {
+        await registrationsService.assertRegistrationOpen(tournamentId);
+      }
+
       const validMembers = members.filter(m => m.trim());
 
       const team = await teamsService.createTeam({
@@ -92,19 +155,9 @@ export default function CreateTeamScreen({ navigation, route }: any) {
       await teamsService.generateInviteCode(team.id);
 
       if (cameFromTournament) {
-        const { error: regError } = await supabase
-          .from('registrations')
-          .insert({
-            tournament_id: tournamentId,
-            team_id: team.id,
-            payment_status: 'pending',
-            is_confirmed: true,
-          });
-
-        if (regError) throw regError;
-
-        await supabase.rpc('increment_tournament_teams', {
+        await registrationsService.registerToTournament({
           tournament_id: tournamentId,
+          team_id: team.id,
         });
 
         Toast.show({
@@ -112,26 +165,11 @@ export default function CreateTeamScreen({ navigation, route }: any) {
           text1: 'Équipe créée ! 🎉',
           text2: `"${teamName}" inscrite à ${tournamentName || 'le tournoi'}`,
           position: 'bottom',
-          visibilityTime: 80000,
+          visibilityTime: 4000,
           bottomOffset: 60,
         });
 
-        // Navigation
-        navigation.reset({
-          index: 0,
-          routes: [
-            {
-              name: 'Tabs',
-              state: {
-                routes: [
-                  { name: 'Home' },
-                  { name: 'MyTournaments' },
-                ],
-                index: 1,
-              },
-            },
-          ],
-        });
+        goToMyTournaments();
       } else {
         // Toast pour création simple
         Toast.show({
@@ -184,6 +222,28 @@ export default function CreateTeamScreen({ navigation, route }: any) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {/* Équipes existantes */}
+        {myTeams.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Inscrire une équipe existante</Text>
+            {myTeams.map((team) => (
+              <View key={team.id} style={styles.existingTeamRow}>
+                <Text style={styles.existingTeamName} numberOfLines={1}>{team.team_name}</Text>
+                <TouchableOpacity
+                  onPress={() => handleRegisterExistingTeam(team)}
+                  disabled={loading}
+                  style={[styles.registerButton, loading && styles.registerButtonDisabled]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Inscrire ${team.team_name}`}
+                >
+                  <Text style={styles.registerButtonText}>Inscrire</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+            <Text style={styles.orText}>ou créez une nouvelle équipe</Text>
+          </View>
+        )}
+
         {/* Nom de l'équipe */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Informations</Text>
@@ -299,6 +359,42 @@ const styles = StyleSheet.create({
   },
   section: {
     marginBottom: theme.spacing.xl,
+  },
+  existingTeamRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.md,
+    padding: theme.spacing.md,
+    marginBottom: theme.spacing.sm,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.gray[100],
+  },
+  existingTeamName: {
+    flex: 1,
+    fontSize: theme.fontSize.md,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.gray[900],
+  },
+  registerButton: {
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.primary,
+  },
+  registerButtonDisabled: {
+    opacity: 0.5,
+  },
+  registerButtonText: {
+    color: theme.colors.white,
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.semibold,
+  },
+  orText: {
+    marginTop: theme.spacing.sm,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.gray[500],
+    textAlign: 'center',
   },
   sectionHeader: {
     flexDirection: 'row',
