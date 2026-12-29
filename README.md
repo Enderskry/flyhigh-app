@@ -1,0 +1,93 @@
+# 🏐 FlyHigh
+
+[![CI](https://github.com/Enderskry/flyhigh-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Enderskry/flyhigh-app/actions/workflows/ci.yml)
+
+Application mobile de gestion de tournois de volley (beach, green et salle).
+Les **clubs** créent et pilotent leurs tournois ; les **joueurs** s'inscrivent en équipe et suivent leurs matchs.
+
+<p>
+  <img src="docs/screenshots/accueil.png" width="200" alt="Liste des tournois" />
+  <img src="docs/screenshots/detail.png" width="200" alt="Détail d'un tournoi" />
+  <img src="docs/screenshots/inscription.png" width="200" alt="Inscription d'une équipe" />
+  <img src="docs/screenshots/poules.png" width="200" alt="Poules, scores et classements" />
+</p>
+
+*Captures de la version web, avec des données de démonstration.*
+
+## Fonctionnalités
+
+**Joueurs**
+- Recherche de tournois, filtres par type et par catégorie
+- Inscription avec une équipe existante ou nouvelle
+- Invitation des coéquipiers par code ou QR code
+- Suivi des poules et des matchs, avec actualisation en temps réel
+- Profil avec statistiques et historique des tournois
+
+**Clubs**
+- Création de tournois
+- Génération de poules équilibrées et du calendrier des matchs
+- Saisie des scores et calcul des classements
+- Seconde phase de reclassement, puis classement final
+- Partage d'un tournoi par lien, avec ouverture dans l'application
+
+## Stack technique
+
+| Domaine | Technologies |
+|---|---|
+| Application | React Native 0.81, Expo 54, React 19, TypeScript |
+| Navigation | React Navigation 7 |
+| État | Zustand |
+| Backend | Supabase : PostgreSQL, Auth, Storage, Realtime, Edge Functions |
+
+## Points techniques
+
+- **Génération des matchs** : chaque équipe affronte toutes celles de sa poule, avec un ordre qui évite autant que possible plus de deux matchs consécutifs par équipe ([`matches.ts`](src/services/matches.ts)).
+- **Finalisation relançable** : après une erreur, elle peut être relancée sans compter deux fois les statistiques.
+- **Règles garanties par la base** : limite de places, champs protégés et codes d'invitation privés sont gérés par des triggers et des règles RLS ([`migrations`](supabase/migrations)).
+- **Temps réel** : les abonnements Supabase Realtime actualisent les matchs et les membres d'une équipe.
+- **Deux parcours** : la navigation s'adapte au compte, joueur ou club ([`navigation`](src/navigation/index.tsx)).
+
+## Lancer le projet
+
+Prérequis : Node.js, npm et un projet Supabase.
+
+```bash
+npm install
+cp .env.example .env   # puis renseigner les deux variables
+npm start
+```
+
+`npm run android`, `npm run ios` et `npm run web` ciblent directement une plateforme.
+
+> Seules les dernières migrations sont versionnées dans `supabase/migrations`. Le schéma initial ne l'est pas encore : un projet Supabase vide ne suffit pas pour faire fonctionner l'application.
+
+## Tests
+
+```bash
+npm run typecheck   # types
+npm test            # tests unitaires
+```
+
+Les tests couvrent les poules, les classements, la finalisation et les inscriptions. La CI les lance à chaque push et compile l'application pour Android et le web.
+
+## Structure
+
+```text
+src/
+├── components/   Composants réutilisables
+├── navigation/   Onglets joueur et club, liens profonds
+├── screens/      Écrans par domaine
+├── services/     Accès à Supabase et logique métier
+├── stores/       Stores Zustand
+└── types/        Types partagés
+supabase/functions/   Edge Function de partage
+supabase/migrations/  Évolutions de la base
+docs/                 Page web de partage (GitHub Pages)
+```
+
+## À venir
+
+- Tests des écrans et déploiement continu
+- Schéma initial de la base versionné
+- Réinitialisation du mot de passe
+- Amélioration de l'accessibilité

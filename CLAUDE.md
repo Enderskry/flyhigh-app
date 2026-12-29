@@ -13,7 +13,12 @@ npm run ios          # Start and target iOS
 npm run web          # Start and target Web
 ```
 
-No test suite is configured in this project.
+```bash
+npm run typecheck    # TypeScript check (Edge Functions excluded, they run on Deno)
+npm test             # Unit tests in tests/ (node:test, in-memory fake Supabase)
+```
+
+CI (`.github/workflows/ci.yml`) runs both on every push and bundles the app for Android and Web.
 
 ## Path Aliases
 
@@ -48,7 +53,9 @@ Several screens use **Supabase Realtime** subscriptions for live updates (matche
 
 ### Key DB tables
 
-`profiles`, `clubs`, `tournaments`, `teams`, `team_members`, `registrations`, `pools`, `pool_teams`, `matches`, `match_teams`, `standings`, `notifications`
+`profiles`, `clubs`, `tournaments`, `teams`, `team_members`, `registrations`, `pools`, `pool_teams`, `matches`, `match_teams`, `notifications`, `team_invites`
+
+Team stats, `current_teams` and the team limit are maintained by DB triggers (`supabase/migrations/`), not by the app. Invite codes live in `team_invites` and go through the `generate_invite_code` / `join_team_by_code` RPCs.
 
 Matches queries require explicit FK joins because there are multiple foreign keys between tables — always specify the relation name in Supabase `select()` calls to avoid ambiguity errors.
 

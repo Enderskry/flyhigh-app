@@ -152,32 +152,57 @@ export const registrationsService = {
   },
 
   /**
-   * S'inscrire à un tournoi
+   * Vérifie, avec des données fraîches, que le tournoi accepte encore des inscriptions.
+   * La base fait la même vérification (trigger check_registration) : celle-ci évite
+   * surtout de créer une équipe pour rien.
    */
-  async registerToTournament(data: CreateRegistrationData): Promise<Registration> {
-    const { data: registration, error } = await supabase
+  async assertRegistrationOpen(tournamentId: string): Promise<void> {
+    const { data, error } = await supabase
+      .from('tournaments')
+      .select('status, max_teams, current_teams, registration_deadline')
+      .eq('id', tournamentId)
+      .single();
+
+    if (error) throw error;
+    if (data.status === 'full' || data.current_teams >= data.max_teams) {
+      throw new Error('Ce tournoi est complet');
+    }
+    if (data.status !== 'open') {
+      throw new Error('Les inscriptions sont fermées');
+    }
+    if (data.registration_deadline && new Date(data.registration_deadline) < new Date()) {
+      throw new Error("La date limite d'inscription est dépassée");
+    }
+  },
+
+  /**
+   * Inscrire une équipe (nouvelle ou existante) à un tournoi
+   */
+  async registerToTournament(data: CreateRegistrationData): Promise<void> {
+    await registrationsService.assertRegistrationOpen(data.tournament_id);
+
+    const { data: existing, error: existingError } = await supabase
+      .from('registrations')
+      .select('id')
+      .eq('tournament_id', data.tournament_id)
+      .eq('team_id', data.team_id)
+      .limit(1);
+
+    if (existingError) throw existingError;
+    if (existing && existing.length > 0) {
+      throw new Error('Cette équipe est déjà inscrite à ce tournoi');
+    }
+
+    const { error } = await supabase
       .from('registrations')
       .insert({
         tournament_id: data.tournament_id,
         team_id: data.team_id,
         payment_status: 'pending',
-        is_confirmed: false,
-      })
-      .select(`
-        *,
-        tournament:tournaments(*),
-        team:teams(*)
-      `)
-      .single();
+        is_confirmed: true,
+      });
 
     if (error) throw error;
-
-    // Incrémenter current_teams du tournoi
-    await supabase.rpc('increment_tournament_teams', {
-      tournament_id: data.tournament_id,
-    });
-
-    return registration;
   },
 
   /**

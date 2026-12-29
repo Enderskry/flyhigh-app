@@ -53,14 +53,22 @@ export const matchesService = {
     teamIds: string[],
     numPools: number
   ): Promise<Pool[]> {
-    const poolSize = Math.ceil(teamIds.length / numPools);
+    // Une équipe seule dans sa poule n'aurait aucun match à jouer
+    if (teamIds.length < numPools * 2) {
+      throw new Error(
+        `Il faut au moins 2 équipes par poule (${teamIds.length} équipes pour ${numPools} poules)`
+      );
+    }
+
+    // Répartition équilibrée : les tailles de poules diffèrent d'une équipe au maximum
+    const baseSize = Math.floor(teamIds.length / numPools);
+    const remainder = teamIds.length % numPools;
     const pools: Pool[] = [];
+    let sliceStart = 0;
 
     for (let i = 0; i < numPools; i++) {
-      const sliceStart = i * poolSize;
-      const sliceEnd = Math.min(sliceStart + poolSize, teamIds.length);
+      const sliceEnd = sliceStart + baseSize + (i < remainder ? 1 : 0);
       const poolTeams = teamIds.slice(sliceStart, sliceEnd);
-      if (poolTeams.length === 0) continue;
 
       const scoreFormat: ScoreFormat =
         phase === 1 ? '21_sec' : getPhase2ScoreFormat(i);
@@ -89,6 +97,7 @@ export const matchesService = {
       }
 
       pools.push(pool as Pool);
+      sliceStart = sliceEnd;
     }
 
     return pools;
@@ -331,25 +340,31 @@ export const matchesService = {
       await matchesService.generateMatches(pool.id, pool.score_format, tournamentId);
     }
 
-    await supabase
+    const { error: statusError } = await supabase
       .from('tournaments')
       .update({ status: 'ongoing' })
       .eq('id', tournamentId);
+
+    if (statusError) throw statusError;
 
     return pools;
   },
 
   /**
    * Finalise un tournoi : calcule les classements finaux, stocke final_rank
-   * dans registrations, met à jour les stats des équipes, passe le tournoi à 'finished'.
+   * dans registrations, passe le tournoi à 'finished'.
+   * Les stats des équipes sont mises à jour en base par le trigger apply_final_rank,
+   * qui n'applique que les différences : la finalisation peut être relancée après un échec.
    */
   async finalizeTournament(tournamentId: string): Promise<void> {
     // Vérifier si une Phase 2 existe
-    const { data: phase2Pools } = await supabase
+    const { data: phase2Pools, error: phase2Error } = await supabase
       .from('pools')
       .select('id')
       .eq('tournament_id', tournamentId)
       .eq('phase', 2);
+
+    if (phase2Error) throw phase2Error;
 
     const hasPhase2 = phase2Pools && phase2Pools.length > 0;
     const finalPhase: 1 | 2 = hasPhase2 ? 2 : 1;
@@ -369,49 +384,45 @@ export const matchesService = {
     // Récupérer les registrations confirmées pour ce tournoi
     const { data: registrations, error: regError } = await supabase
       .from('registrations')
-      .select('id, team_id')
+      .select('id, team_id, final_rank')
       .eq('tournament_id', tournamentId)
       .eq('is_confirmed', true);
 
     if (regError) throw regError;
 
-    // Mettre à jour final_rank dans registrations + stats des équipes
+    // Mettre à jour final_rank dans registrations
     for (const reg of registrations ?? []) {
       const rankEntry = finalRanks.find(r => r.teamId === reg.team_id);
       if (!rankEntry) continue;
 
       const rank = rankEntry.rank;
+      if (reg.final_rank === rank) continue; // déjà enregistré
 
       // Stocker le classement final
-      await supabase
+      // (.select() : une écriture bloquée par RLS ne renvoie pas d'erreur, juste 0 ligne)
+      const { data: updatedReg, error: rankError } = await supabase
         .from('registrations')
         .update({ final_rank: rank })
-        .eq('id', reg.id);
+        .eq('id', reg.id)
+        .select('id');
 
-      // Incrémenter les stats de l'équipe
-      const { data: team } = await supabase
-        .from('teams')
-        .select('tournaments_played, tournaments_won, tournaments_podium')
-        .eq('id', reg.team_id)
-        .single();
-
-      if (team) {
-        await supabase
-          .from('teams')
-          .update({
-            tournaments_played: (team.tournaments_played ?? 0) + 1,
-            tournaments_won: (team.tournaments_won ?? 0) + (rank === 1 ? 1 : 0),
-            tournaments_podium: (team.tournaments_podium ?? 0) + (rank <= 3 ? 1 : 0),
-          })
-          .eq('id', reg.team_id);
+      if (rankError) throw rankError;
+      if (!updatedReg || updatedReg.length === 0) {
+        throw new Error("Le classement n'a pas pu être enregistré (droits insuffisants)");
       }
     }
 
     // Passer le tournoi à 'finished'
-    await supabase
+    const { data: updatedTournament, error: statusError } = await supabase
       .from('tournaments')
       .update({ status: 'finished' })
-      .eq('id', tournamentId);
+      .eq('id', tournamentId)
+      .select('id');
+
+    if (statusError) throw statusError;
+    if (!updatedTournament || updatedTournament.length === 0) {
+      throw new Error("Le tournoi n'a pas pu être clôturé (droits insuffisants)");
+    }
   },
 
   async getTeamPoolAssignments(tournamentId: string): Promise<Record<string, string>> {

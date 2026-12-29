@@ -83,9 +83,23 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
     }
   };
 
+  const isValidPoolCount = (n: number): boolean => {
+    const maxPools = Math.floor(registeredTeamIds.length / 2);
+    if (n >= 1 && n <= maxPools) return true;
+    Toast.show({
+      type: 'error',
+      text1: 'Nombre de poules invalide',
+      text2: maxPools < 1
+        ? 'Il faut au moins 2 équipes inscrites'
+        : `Entre 1 et ${maxPools} (2 équipes minimum par poule)`,
+      position: 'bottom',
+    });
+    return false;
+  };
+
   const handleGeneratePhase1 = async () => {
     const n = parseInt(numPools, 10);
-    if (isNaN(n) || n < 1 || n > registeredTeamIds.length) return;
+    if (!isValidPoolCount(n)) return;
     setLoading(true);
     try {
       const pools = await matchesService.generatePools(tournamentId, 1, registeredTeamIds, n);
@@ -103,7 +117,7 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
 
   const handleGeneratePhase2 = async () => {
     const n = parseInt(numPools, 10);
-    if (isNaN(n) || n < 1) return;
+    if (!isValidPoolCount(n)) return;
     Alert.alert(
       'Générer Phase 2',
       `Créer ${n} poules de reclassement ?`,
@@ -128,6 +142,15 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
   };
 
   const handleMatchPress = (match: MatchWithTeams) => {
+    if (isFinalized) {
+      Toast.show({
+        type: 'info',
+        text1: 'Tournoi finalisé',
+        text2: 'Les scores ne sont plus modifiables',
+        position: 'bottom',
+      });
+      return;
+    }
     setSelectedMatch(match);
     setModalVisible(true);
   };

@@ -2,13 +2,6 @@
 import { supabase } from './supabase';
 import { Team, TeamMember, CreateTeamData, UpdateTeamData } from '@/types';
 
-function generateRandomCode(): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  return Array.from({ length: 6 }, () =>
-    chars[Math.floor(Math.random() * chars.length)]
-  ).join('');
-}
-
 export const teamsService = {
   // Récupérer toutes les équipes du user
   async getMyTeams(): Promise<Team[]> {
@@ -153,46 +146,28 @@ export const teamsService = {
     if (error) throw error;
   },
 
+  // Code d'invitation, lisible seulement par les membres de l'équipe
+  async getInviteCode(teamId: string): Promise<string | null> {
+    const { data, error } = await supabase
+      .from('team_invites')
+      .select('code')
+      .eq('team_id', teamId)
+      .maybeSingle();
+
+    if (error) throw error;
+    return data?.code ?? null;
+  },
+
   async generateInviteCode(teamId: string): Promise<string> {
-    for (let i = 0; i < 5; i++) {
-      const code = generateRandomCode();
-      const { error } = await supabase
-        .from('teams')
-        .update({ invite_code: code })
-        .eq('id', teamId);
-      if (!error) return code;
-      if (error.code !== '23505') throw error;
-    }
-    throw new Error('Impossible de générer un code unique');
+    const { data, error } = await supabase.rpc('generate_invite_code', { p_team_id: teamId });
+    if (error) throw error;
+    return data;
   },
 
   async joinTeamByCode(code: string): Promise<{ team: Team; alreadyMember: boolean }> {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Non connecté');
-
-    const { data: team, error: teamError } = await supabase
-      .from('teams')
-      .select('*')
-      .ilike('invite_code', code.trim())
-      .single();
-
-    if (teamError || !team) throw new Error('Code invalide ou équipe introuvable');
-
-    const { data: existing } = await supabase
-      .from('team_members')
-      .select('id')
-      .eq('team_id', team.id)
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    if (existing) return { team, alreadyMember: true };
-
-    const { error: insertError } = await supabase
-      .from('team_members')
-      .insert({ team_id: team.id, user_id: user.id, role: 'player', is_active: true });
-
-    if (insertError) throw insertError;
-    return { team, alreadyMember: false };
+    const { data, error } = await supabase.rpc('join_team_by_code', { p_code: code.trim() });
+    if (error) throw error;
+    return { team: data.team, alreadyMember: data.already_member };
   },
 
   async getTeamWithMembers(teamId: string): Promise<{
