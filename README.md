@@ -43,6 +43,7 @@ Les **clubs** créent et pilotent leurs tournois ; les **joueurs** s'inscrivent 
 
 - **Génération des matchs** : chaque équipe affronte toutes celles de sa poule, avec un ordre qui évite autant que possible plus de deux matchs consécutifs par équipe ([`matches.ts`](src/services/matches.ts)).
 - **Finalisation relançable** : après une erreur, elle peut être relancée sans compter deux fois les statistiques.
+- **Règles garanties par la base** : limite de places, champs protégés et codes d'invitation privés sont gérés par des triggers et des règles RLS ([`migrations`](supabase/migrations)).
 - **Temps réel** : les abonnements Supabase Realtime actualisent les matchs et les membres d'une équipe.
 - **Deux parcours** : la navigation s'adapte au compte, joueur ou club ([`navigation`](src/navigation/index.tsx)).
 
@@ -58,7 +59,7 @@ npm start
 
 `npm run android`, `npm run ios` et `npm run web` ciblent directement une plateforme.
 
-> Le schéma de la base et ses règles de sécurité (RLS) ne sont pas encore versionnés dans ce dépôt : un projet Supabase vide ne suffit pas pour faire fonctionner l'application.
+> Seules les dernières migrations sont versionnées dans `supabase/migrations`. Le schéma initial ne l'est pas encore : un projet Supabase vide ne suffit pas pour faire fonctionner l'application.
 
 ## Tests
 
@@ -80,12 +81,13 @@ src/
 ├── stores/       Stores Zustand
 └── types/        Types partagés
 supabase/functions/   Edge Function de partage
+supabase/migrations/  Évolutions de la base
 docs/                 Page web de partage (GitHub Pages)
 ```
 
 ## À venir
 
 - Tests des écrans et déploiement continu
-- Migrations SQL et règles RLS versionnées
+- Schéma initial de la base versionné
 - Réinitialisation du mot de passe
 - Amélioration de l'accessibilité

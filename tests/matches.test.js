@@ -9,7 +9,7 @@ function setup(teamCount) {
   const teamIds = Array.from({ length: teamCount }, (_, i) => `e${String(i).padStart(2, '0')}`);
   fake.db.tournaments = [{ id: 't', status: 'open' }];
   fake.db.teams = teamIds.map((id) => ({
-    id, team_name: id, tournaments_played: 5, tournaments_won: 1, tournaments_podium: 2,
+    id, team_name: id,
   }));
   fake.db.registrations = teamIds.map((id) => ({
     id: `r-${id}`, tournament_id: 't', team_id: id, is_confirmed: true, final_rank: null,
@@ -20,8 +20,7 @@ function setup(teamCount) {
 const poolSizes = (db) =>
   db.pools.map((pool) => db.pool_teams.filter((pt) => pt.pool_id === pool.id).length);
 
-const teamStats = (db) =>
-  db.teams.map((t) => [t.tournaments_played, t.tournaments_won, t.tournaments_podium]);
+const finalRanks = (db) => db.registrations.map((r) => r.final_rank);
 
 // Joue tous les matchs d'une phase : l'équipe au plus petit identifiant gagne
 async function playPhase({ db, matchesService }, phase) {
@@ -101,35 +100,25 @@ test('le classement trie par victoires puis par points marqués', () => {
     [['A', 1, 40], ['B', 1, 31], ['C', 1, 26]]);
 });
 
-test('finaliser enregistre les rangs et les stats une seule fois', async () => {
+test('finaliser donne un rang unique à chaque équipe et clôt le tournoi', async () => {
   const { db, matchesService } = await playedTournament();
   await matchesService.finalizeTournament('t');
-
   assert.equal(db.tournaments[0].status, 'finished');
-  assert.deepEqual(db.registrations.map((r) => r.final_rank).sort(), [1, 2, 3, 4, 5, 6, 7]);
-  const stats = teamStats(db);
-  assert.ok(stats.every(([played]) => played === 6));
-  assert.equal(stats.reduce((sum, [, won]) => sum + won, 0), 7 + 1);
-  assert.equal(stats.reduce((sum, [, , podium]) => sum + podium, 0), 14 + 3);
-
-  await matchesService.finalizeTournament('t');
-  assert.deepEqual(teamStats(db), stats);
+  assert.deepEqual(finalRanks(db).sort(), [1, 2, 3, 4, 5, 6, 7]);
 });
 
-test('finaliser peut être relancé après une panne sans fausser les stats', async () => {
+test('finaliser peut être relancé après une panne', async () => {
   const reference = await playedTournament();
   await reference.matchesService.finalizeTournament('t');
 
-  const outages = [['teams:update', 3], ['teams:select', 2], ['registrations:update', 4],
-    ['tournaments:update', 1], ['pools:select', 1]];
-  for (const [operation, nth] of outages) {
+  for (const [operation, nth] of [['registrations:update', 4], ['tournaments:update', 1], ['pools:select', 1]]) {
     const { db, failures, matchesService } = await playedTournament();
     failures[operation] = nth;
     await assert.rejects(matchesService.finalizeTournament('t'), /panne simulée/);
     assert.notEqual(db.tournaments[0].status, 'finished');
 
     await matchesService.finalizeTournament('t');
-    assert.deepEqual(teamStats(db), teamStats(reference.db), operation);
+    assert.deepEqual(finalRanks(db), finalRanks(reference.db), operation);
   }
 });
 

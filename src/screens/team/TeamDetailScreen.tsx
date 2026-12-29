@@ -131,10 +131,13 @@ if (matchesSub) supabase.removeChannel(matchesSub);
 
       if (teamError) throw teamError;
       setTeam(teamData);
-      if (teamData.invite_code) setInviteCode(teamData.invite_code);
 
-      const { members } = await teamsService.getTeamWithMembers(teamId);
+      const [{ members }, code] = await Promise.all([
+        teamsService.getTeamWithMembers(teamId),
+        teamsService.getInviteCode(teamId),
+      ]);
       setAppMembers(members);
+      setInviteCode(code);
 
       // 2. Charger les membres
       const { data: playersData, error: playersError } = await supabase

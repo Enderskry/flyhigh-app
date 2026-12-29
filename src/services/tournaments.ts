@@ -153,8 +153,8 @@ export const registrationsService = {
 
   /**
    * Vérifie, avec des données fraîches, que le tournoi accepte encore des inscriptions.
-   * Ne remplace pas une contrainte en base : deux inscriptions simultanées
-   * sur la dernière place peuvent encore passer.
+   * La base fait la même vérification (trigger check_registration) : celle-ci évite
+   * surtout de créer une équipe pour rien.
    */
   async assertRegistrationOpen(tournamentId: string): Promise<void> {
     const { data, error } = await supabase
@@ -203,12 +203,6 @@ export const registrationsService = {
       });
 
     if (error) throw error;
-
-    // L'inscription est déjà enregistrée : un échec du compteur ne doit pas l'annuler
-    const { error: countError } = await supabase.rpc('increment_tournament_teams', {
-      tournament_id: data.tournament_id,
-    });
-    if (countError) console.error('Erreur compteur équipes:', countError);
   },
 
   /**

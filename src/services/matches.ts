@@ -46,37 +46,6 @@ function wouldMake3InARow(teamId: string, schedule: [string, string][]): boolean
          (last2[0] === teamId || last2[1] === teamId);
 }
 
-/**
- * Applique aux stats d'une équipe la différence entre son ancien et son nouveau rang.
- */
-async function updateTeamStats(
-  teamId: string,
-  previousRank: number | null,
-  rank: number
-): Promise<void> {
-  const { data: team, error: teamError } = await supabase
-    .from('teams')
-    .select('tournaments_played, tournaments_won, tournaments_podium')
-    .eq('id', teamId)
-    .single();
-
-  if (teamError) throw teamError;
-
-  const won = (r: number | null) => (r === 1 ? 1 : 0);
-  const podium = (r: number | null) => (r !== null && r <= 3 ? 1 : 0);
-
-  const { error } = await supabase
-    .from('teams')
-    .update({
-      tournaments_played: (team.tournaments_played ?? 0) + (previousRank === null ? 1 : 0),
-      tournaments_won: (team.tournaments_won ?? 0) + won(rank) - won(previousRank),
-      tournaments_podium: (team.tournaments_podium ?? 0) + podium(rank) - podium(previousRank),
-    })
-    .eq('id', teamId);
-
-  if (error) throw error;
-}
-
 export const matchesService = {
   async generatePools(
     tournamentId: string,
@@ -383,9 +352,9 @@ export const matchesService = {
 
   /**
    * Finalise un tournoi : calcule les classements finaux, stocke final_rank
-   * dans registrations, met à jour les stats des équipes, passe le tournoi à 'finished'.
-   * Peut être relancée après un échec : seules les différences avec le classement
-   * déjà enregistré sont appliquées aux stats, rien n'est compté deux fois.
+   * dans registrations, passe le tournoi à 'finished'.
+   * Les stats des équipes sont mises à jour en base par le trigger apply_final_rank,
+   * qui n'applique que les différences : la finalisation peut être relancée après un échec.
    */
   async finalizeTournament(tournamentId: string): Promise<void> {
     // Vérifier si une Phase 2 existe
@@ -421,14 +390,13 @@ export const matchesService = {
 
     if (regError) throw regError;
 
-    // Mettre à jour final_rank dans registrations + stats des équipes
+    // Mettre à jour final_rank dans registrations
     for (const reg of registrations ?? []) {
       const rankEntry = finalRanks.find(r => r.teamId === reg.team_id);
       if (!rankEntry) continue;
 
       const rank = rankEntry.rank;
-      const previousRank: number | null = reg.final_rank ?? null;
-      if (previousRank === rank) continue; // déjà enregistré
+      if (reg.final_rank === rank) continue; // déjà enregistré
 
       // Stocker le classement final
       // (.select() : une écriture bloquée par RLS ne renvoie pas d'erreur, juste 0 ligne)
@@ -441,17 +409,6 @@ export const matchesService = {
       if (rankError) throw rankError;
       if (!updatedReg || updatedReg.length === 0) {
         throw new Error("Le classement n'a pas pu être enregistré (droits insuffisants)");
-      }
-
-      try {
-        await updateTeamStats(reg.team_id, previousRank, rank);
-      } catch (err) {
-        // Restaurer l'ancien rang pour qu'une relance réapplique bien les stats
-        await supabase
-          .from('registrations')
-          .update({ final_rank: previousRank })
-          .eq('id', reg.id);
-        throw err;
       }
     }
 

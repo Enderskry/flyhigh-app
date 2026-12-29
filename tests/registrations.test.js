@@ -15,12 +15,11 @@ function setup(tournament = {}) {
   return { ...fake, register };
 }
 
-test("inscrit une équipe et met à jour le compteur", async () => {
-  const { db, rpcCalls, register } = setup();
+test("inscrit une équipe", async () => {
+  const { db, register } = setup();
   await register('e1');
   assert.equal(db.registrations.length, 1);
   assert.equal(db.registrations[0].is_confirmed, true);
-  assert.deepEqual(rpcCalls, [{ name: 'increment_tournament_teams', args: { tournament_id: 't' } }]);
 });
 
 test("refuse d'inscrire deux fois la même équipe", async () => {

@@ -5,7 +5,6 @@
 function createFakeSupabase() {
   const db = {};
   const failures = {};
-  const rpcCalls = [];
   let nextId = 1;
 
   class Query {
@@ -61,11 +60,7 @@ function createFakeSupabase() {
   return {
     db,
     failures,
-    rpcCalls,
-    client: {
-      from: (table) => new Query(table),
-      rpc: async (name, args) => { rpcCalls.push({ name, args }); return { error: null }; },
-    },
+    client: { from: (table) => new Query(table) },
   };
 }
 

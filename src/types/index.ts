@@ -78,6 +78,7 @@ export interface Registration {
   amount_paid?: number;
   is_confirmed: boolean;
   pool_number?: number;
+  final_rank?: number;
   // Relations
   tournaments?: Tournament;
   teams?: Team;
@@ -95,7 +96,6 @@ export interface Team {
   tournaments_played: number;
   tournaments_won: number;
   tournaments_podium: number;
-  invite_code?: string;
   created_at: string;
   // Relations
   team_members?: TeamMember[];
