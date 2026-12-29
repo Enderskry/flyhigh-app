@@ -13,7 +13,12 @@ npm run ios          # Start and target iOS
 npm run web          # Start and target Web
 ```
 
-No test suite is configured in this project.
+```bash
+npm run typecheck    # TypeScript check (Edge Functions excluded, they run on Deno)
+npm test             # Unit tests in tests/ (node:test, in-memory fake Supabase)
+```
+
+CI (`.github/workflows/ci.yml`) runs both on every push and bundles the app for Android and Web.
 
 ## Path Aliases
 

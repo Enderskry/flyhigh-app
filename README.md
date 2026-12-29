@@ -1,5 +1,7 @@
 # 🏐 FlyHigh
 
+[![CI](https://github.com/Enderskry/flyhigh-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Enderskry/flyhigh-app/actions/workflows/ci.yml)
+
 Application mobile de gestion de tournois de volley (beach, green et salle).
 Les **clubs** créent et pilotent leurs tournois ; les **joueurs** s'inscrivent en équipe et suivent leurs matchs.
 
@@ -58,6 +60,15 @@ npm start
 
 > Le schéma de la base et ses règles de sécurité (RLS) ne sont pas encore versionnés dans ce dépôt : un projet Supabase vide ne suffit pas pour faire fonctionner l'application.
 
+## Tests
+
+```bash
+npm run typecheck   # types
+npm test            # tests unitaires
+```
+
+Les tests couvrent les poules, les classements, la finalisation et les inscriptions. La CI les lance à chaque push et compile l'application pour Android et le web.
+
 ## Structure
 
 ```text
@@ -74,7 +85,7 @@ docs/                 Page web de partage (GitHub Pages)
 
 ## À venir
 
-- Tests automatisés et intégration continue
+- Tests des écrans et déploiement continu
 - Migrations SQL et règles RLS versionnées
 - Réinitialisation du mot de passe
 - Amélioration de l'accessibilité
