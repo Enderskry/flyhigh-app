@@ -426,7 +426,7 @@ export default function CreateTournamentScreen({ navigation }: any) {
           />
         </View>
 
-        <View style={{ height: 40 }} />
+        <View style={{ height: 100 }} />
       </ScrollView>
     </SafeAreaView>
   );

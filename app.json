@@ -34,6 +34,12 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "d9646ec1-7a75-4aa8-9a24-294377cdf8f3"
+      }
+    },
+    "owner": "enderskryy"
   }
 }
