@@ -14,6 +14,12 @@ Les **clubs** créent et pilotent leurs tournois ; les **joueurs** s'inscrivent 
 
 *Captures de la version web, avec des données de démonstration.*
 
+## Essayer l'application
+
+📱 **[Télécharger l'APK Android](https://github.com/Enderskry/flyhigh-app/releases/latest/download/flyhigh.apk)**
+
+Ouvrir le lien sur un téléphone Android, autoriser l'installation depuis cette source, puis créer un compte joueur ou club dans l'application.
+
 ## Fonctionnalités
 
 **Joueurs**
@@ -68,7 +74,7 @@ npm run typecheck   # types
 npm test            # tests unitaires
 ```
 
-Les tests couvrent les poules, les classements, la finalisation et les inscriptions. La CI les lance à chaque push et compile l'application pour Android et le web.
+Les tests couvrent les poules, les classements, la finalisation, les inscriptions et les comptes club. La CI les lance à chaque push et compile l'application pour Android et le web.
 
 ## Structure
 
