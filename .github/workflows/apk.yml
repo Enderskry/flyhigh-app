@@ -1,0 +1,48 @@
+name: APK Android
+
+# Lancé à la demande : bouton « Run workflow » de l'onglet Actions,
+# ou push dont le message du dernier commit contient [apk].
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, ameliorations-flyhigh]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --global eas-cli@28.5.0
+
+      - name: Relier le projet Expo
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Secret EXPO_TOKEN absent (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          eas init --force --non-interactive --no-icon
+
+      - name: Générer l'APK
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          eas build --platform android --profile preview --non-interactive --wait --json > build.json
+          url=$(jq -er '.[0].artifacts | .applicationArchiveUrl // .buildUrl' build.json)
+          echo "::notice title=APK prêt::$url"
+          echo "[Télécharger l'APK]($url)" >> "$GITHUB_STEP_SUMMARY"
