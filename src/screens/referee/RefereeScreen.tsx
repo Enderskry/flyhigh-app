@@ -262,12 +262,15 @@ export default function RefereeScreen({ route, navigation }: any) {
     </TouchableOpacity>
   );
   const setsScore = rules.bestOf === 3 ? (
-    <Text
+    <View
       style={styles.setsWon}
+      accessible
       accessibilityLabel={`Sets : ${names[first]} ${setsWon[first]}, ${names[second]} ${setsWon[second]}`}
     >
-      {setsWon[first]}–{setsWon[second]}
-    </Text>
+      <Text style={styles.setsDigit} allowFontScaling={false}>{setsWon[first]}</Text>
+      <View style={styles.setsDash} />
+      <Text style={styles.setsDigit} allowFontScaling={false}>{setsWon[second]}</Text>
+    </View>
   ) : null;
   const SwapIcon = landscape ? ArrowLeftRight : ArrowUpDown;
 
@@ -390,16 +393,23 @@ const styles = StyleSheet.create({
   // À cheval sur les deux carrés, en bas
   setsBadge: { position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center' },
   setsWon: {
-    paddingHorizontal: theme.spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
     paddingVertical: theme.spacing.xs,
     borderRadius: theme.borderRadius.md,
-    overflow: 'hidden',
     backgroundColor: '#111827',
+  },
+  // Cases de même largeur et tiret dessiné : « 1–0 » reste aussi régulier que « 0–0 »
+  setsDigit: {
+    width: 26,
+    textAlign: 'center',
     color: theme.colors.white,
     fontSize: theme.fontSize.xxl,
     fontWeight: theme.fontWeight.bold,
-    fontVariant: ['tabular-nums'],
   },
+  setsDash: { width: 12, height: 4, borderRadius: 2, backgroundColor: theme.colors.white },
   middle: { alignItems: 'center', justifyContent: 'center', gap: theme.spacing.xs, minHeight: 92, padding: theme.spacing.sm },
   middleText: { color: theme.colors.white, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold },
   offline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.spacing.xs },
