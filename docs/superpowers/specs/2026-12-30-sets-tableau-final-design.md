@@ -11,6 +11,17 @@
 
 Hors périmètre : planning par terrain, notifications, recherche d'équipe, paiement en ligne.
 
+## Tournoi de référence
+
+15 ou 16 équipes, en général 3 poules de 5 ou 6 (parfois 2 poules, parfois plus). Les réglages par défaut visent ce cas :
+
+| Équipes | Poules | Matchs de poule | Tableau proposé |
+|---|---|---|---|
+| 15 | 5-5-5 | 30 | 8 qualifiées, 7 en consolante |
+| 16 | 6-5-5 | 35 | 8 qualifiées, 8 en consolante |
+
+Avec 3 poules et 8 qualifiées : les 2 premières de chaque poule et les 2 meilleures troisièmes. Le club peut changer le nombre de poules et de qualifiées.
+
 ## Parcours club
 
 1. **Poules** : choisir le nombre de poules et le format (1 set ou 2 sets gagnants ; 21 sec, 25 sec ou 25 avec 2 points d'écart).
@@ -38,7 +49,7 @@ Hors périmètre : planning par terrain, notifications, recherche d'équipe, pai
 1. Victoires 2. différence de sets 3. différence de points 4. points marqués.
 
 ### Qualification entre poules
-Le classement général actuel compare le nombre brut de victoires. Avec des poules de tailles différentes, une équipe d'une poule de 4 (3 matchs) est avantagée face à une équipe d'une poule de 3 (2 matchs).
+Les poules sont presque égales, mais à 16 équipes en 3 poules (6-5-5), une équipe joue 5 matchs et les autres 4. Le classement général actuel compare le nombre brut de victoires, ce qui avantage un peu la poule de 6 pour désigner les meilleures troisièmes.
 
 Nouvel ordre : place dans la poule, puis pourcentage de victoires, puis différences moyennes de sets et de points par match.
 
@@ -80,7 +91,7 @@ Une migration additive :
 
 ## Tests
 
-Sets valides et invalides, qualification avec poules inégales, tableaux de 4, 8 et 16, exemptions, consolante, correction de score, classement final sans doublon, tournoi complet de bout en bout. Les RPC sont testées sur une base Postgres locale avant toute application en production.
+Sets valides et invalides, tournois de 15 et 16 équipes en 2, 3 et 4 poules, tableaux de 4, 8 et 16, exemptions, consolante, correction de score, classement final sans doublon, tournoi complet de bout en bout. Les RPC sont testées sur une base Postgres locale avant toute application en production.
 
 ## Ordre de livraison
 
