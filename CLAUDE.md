@@ -60,6 +60,8 @@ Team stats, `current_teams` and the team limit are maintained by DB triggers (`s
 
 Scores and the final bracket go through the `save_match_score` / `launch_bracket` / `cancel_bracket` RPCs, never direct writes: `save_match_score` also moves the winner to the next round. The court schedule goes through `save_schedule` / `shift_schedule`.
 
+In-app notifications are created only by DB triggers (`notify_*`), never by the app: `notifications` has no insert policy.
+
 Matches queries require explicit FK joins because there are multiple foreign keys between tables — always specify the relation name in Supabase `select()` calls to avoid ambiguity errors.
 
 ### Polyfills

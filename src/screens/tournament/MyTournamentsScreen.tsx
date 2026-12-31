@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Calendar, MapPin, Users, Trophy, ChevronRight } from 'lucide-react-native';
+import NotificationBell from '@/components/ui/NotificationBell';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
@@ -185,7 +186,10 @@ export default function MyTournamentsScreen({ navigation }: any) {
     <SafeAreaView style={commonStyles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={commonStyles.title}>Mes Tournois</Text>
+        <View style={styles.titleRow}>
+          <Text style={commonStyles.title}>Mes Tournois</Text>
+          <NotificationBell />
+        </View>
         <Text style={styles.subtitle}>{registrations.length} inscription(s)</Text>
       </View>
 
@@ -249,6 +253,7 @@ const getStatusColor = (status?: string) => {
 };
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   header: {
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.md,

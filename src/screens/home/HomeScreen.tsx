@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Search, Filter } from 'lucide-react-native';
 import { useTournamentsStore } from '@/stores/tournamentsStore';
 import TournamentCard from '@/components/tournament/TournamentCard';
+import NotificationBell from '@/components/ui/NotificationBell';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { TournamentGender, TournamentType } from '@/types/index';
@@ -97,7 +98,10 @@ export default function HomeScreen({ navigation }: any) {
     <SafeAreaView style={commonStyles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={commonStyles.title}>Tournois</Text>
+        <View style={styles.titleRow}>
+          <Text style={commonStyles.title}>Tournois</Text>
+          <NotificationBell />
+        </View>
         <Text style={styles.subtitle}>{tournaments.length} tournoi(s) disponible(s)</Text>
       </View>
 
@@ -172,6 +176,7 @@ export default function HomeScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   header: {
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.md,

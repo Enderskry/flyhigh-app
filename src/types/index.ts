@@ -246,7 +246,9 @@ export type NotificationType =
   | 'result'
   | 'cancellation'
   | 'payment_confirmed'
-  | 'team_invite';
+  | 'team_invite'
+  | 'schedule'
+  | 'next_match';
 
 export interface Notification {
   id: string;

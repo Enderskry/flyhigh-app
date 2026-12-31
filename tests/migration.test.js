@@ -13,6 +13,8 @@ const MIGRATION = fs.readFileSync(
 
 const PLANNING = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261231000002_planning.sql'), 'utf8');
+const NOTIFICATIONS = fs.readFileSync(
+  path.join(__dirname, '../supabase/migrations/20261231000003_notifications.sql'), 'utf8');
 
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
@@ -30,9 +32,12 @@ const SCHEMA = `
 reset role; drop schema public cascade; create schema public;
 grant usage on schema public to anon, authenticated;
 create table clubs (id uuid primary key, user_id uuid);
-create table tournaments (id uuid primary key, club_id uuid references clubs, status text);
-create table teams (id uuid primary key, team_name text);
-create table registrations (tournament_id uuid references tournaments, team_id uuid references teams);
+create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open');
+create table teams (id uuid primary key, team_name text, captain_id uuid);
+create table team_members (team_id uuid references teams, user_id uuid, is_active boolean default true);
+create table notifications (id uuid primary key default gen_random_uuid(), user_id uuid not null, notification_type text not null,
+  title text not null, message text not null, is_read boolean default false, metadata jsonb default '{}', created_at timestamptz default now());
+create table registrations (tournament_id uuid references tournaments, team_id uuid references teams, final_rank int);
 create table pools (id uuid primary key default gen_random_uuid(), tournament_id uuid references tournaments, phase int);
 create table matches (
   id uuid primary key default gen_random_uuid(), tournament_id uuid not null references tournaments,
@@ -48,6 +53,9 @@ grant select, insert, update, delete on all tables in schema public to authentic
 alter table tournaments enable row level security;
 alter table matches enable row level security;
 alter table match_teams enable row level security;
+alter table notifications enable row level security;
+create policy r on notifications for select using (user_id = auth.uid());
+create policy u on notifications for update using (user_id = auth.uid());
 create policy r on tournaments for select using (true);
 create policy u on tournaments for update using (club_id in (select id from clubs where user_id = auth.uid()));
 create policy r on matches for select using (true);
@@ -69,12 +77,14 @@ async function setup(teamCount, bestOf = 1) {
   await db.exec(MIGRATION); // peut être relancée sans erreur
   await db.exec(PLANNING);
   await db.exec(PLANNING);
+  await db.exec(NOTIFICATIONS);
+  await db.exec(NOTIFICATIONS);
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
   await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
   const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
   for (const id of teams) {
-    await db.query('insert into teams values ($1, $2)', [id, id]);
-    await db.query('insert into registrations values ($1, $2)', [T, id]);
+    await db.query('insert into teams (id, team_name) values ($1, $2)', [id, id]);
+    await db.query('insert into registrations (tournament_id, team_id) values ($1, $2)', [T, id]);
   }
   const pool = await db.query(
     `insert into matches (tournament_id, match_type) values ($1, 'pool') returning id`, [T]);
@@ -244,4 +254,56 @@ test('planning : enregistré en entier, décalé, refusé si incohérent', async
   await ctx.as(OTHER_USER);
   await assert.rejects(plan([slot(semis[0])]), /droits insuffisants/);
   await assert.rejects(ctx.db.query('select shift_schedule($1, 5)', [T]), /droits insuffisants/);
+});
+
+test('notifications : bons destinataires, sans doublon ni envoi direct', async () => {
+  const ctx = await setup(8);
+  const [captain, member, former] = [uuid('d', 1), uuid('d', 2), uuid('d', 3)];
+  await ctx.db.exec(`reset role;
+    update teams set captain_id = '${captain}' where id = '${ctx.teams[0]}';
+    insert into team_members values ('${ctx.teams[0]}', '${captain}', true), ('${ctx.teams[0]}', '${member}', true),
+      ('${ctx.teams[0]}', '${former}', false);`);
+  const inbox = async (user) => {
+    await ctx.as(user);
+    const { rows } = await ctx.db.query('select title, message, metadata from notifications order by created_at, title');
+    await ctx.as(CLUB_USER);
+    return rows;
+  };
+  const titles = async (user) => (await inbox(user)).map((n) => n.title);
+
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  assert.deepEqual(await titles(captain), [], 'rien pour un match de poule');
+  await ctx.launch(4, false);
+  const [semi, other] = [await ctx.find('semi', 0), await ctx.find('semi', 1)];
+  const [mine, rival] = semi.match_teams.map((mt) => mt.team_id);
+  assert.equal(mine, ctx.teams[0]);
+  assert.deepEqual(await titles(captain), [`Demi-finale contre ${rival}`]);
+  assert.deepEqual(await titles(member), [`Demi-finale contre ${rival}`]);
+  assert.deepEqual(await titles(former), []);
+  assert.deepEqual(await titles(OTHER_USER), []);
+  assert.equal((await inbox(member))[0].metadata.team_id, mine);
+
+  // Planning publié puis décalé deux fois : une seule nouvelle non lue
+  const slots = [{ match_id: semi.id, scheduled_time: '2027-06-12T08:00:00Z', court_number: '1', referee_team_id: null }];
+  await ctx.db.query('select save_schedule($1, $2, $3)', [T, '{"courts":1}', JSON.stringify(slots)]);
+  assert.ok((await titles(member)).includes('Planning en ligne'));
+  await ctx.db.query('select shift_schedule($1, 10)', [T]);
+  await ctx.db.query('select shift_schedule($1, 5)', [T]);
+  assert.deepEqual((await titles(member)).sort(), [`Demi-finale contre ${rival}`, 'Horaires modifiés']);
+
+  // Finale connue, puis score corrigé : l'annonce disparaît
+  await ctx.save(semi.id, [[21, 10]]);
+  await ctx.save(other.id, [[21, 10]]);
+  const finalist = other.match_teams[0].team_id;
+  assert.ok((await titles(member)).includes(`Finale contre ${finalist}`));
+  await ctx.save(semi.id, [[10, 21]]);
+  assert.ok(!(await titles(member)).includes(`Finale contre ${finalist}`));
+  assert.ok((await titles(member)).includes(`Match pour la 3e place contre ${other.match_teams[1].team_id}`));
+
+  await ctx.db.query('update registrations set final_rank = 1 where team_id = $1', [mine]);
+  assert.ok((await titles(member)).includes(`${mine} termine 1er`));
+
+  await assert.rejects(ctx.db.query(
+    `insert into notifications (user_id, notification_type, title, message) values ($1, 'result', 'x', 'x')`, [member]), /row-level security/);
+  await assert.rejects(ctx.db.query(`select notify_team($1, 'result', 'x', 'x', 'x', $2)`, [mine, T]), /permission denied/);
 });

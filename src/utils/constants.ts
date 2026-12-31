@@ -57,6 +57,9 @@ export const SCREEN_NAMES = {
   CREATE_TEAM: 'CreateTeam',
   TEAM_DETAIL: 'TeamDetail',
 
+  // Notifications
+  NOTIFICATIONS: 'Notifications',
+
   // Profile
   EDIT_PROFILE: 'EditProfile',
 } as const;

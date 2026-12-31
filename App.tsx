@@ -5,6 +5,8 @@ import { StatusBar } from 'expo-status-bar';
 import { AppNavigation } from './src/navigation';
 import { useAuthStore } from './src/stores/authStore';
 import { authService } from './src/services/auth';
+import { notificationsService } from './src/services/notifications';
+import { useNotificationsStore } from './src/stores/notificationsStore';
 import Toast from 'react-native-toast-message';
 import { CheckCircle, XCircle, Info } from 'lucide-react-native';
 import { View, Text } from 'react-native';
@@ -124,6 +126,7 @@ const toastConfig = {
 
 export default function App() {
   const { setSession, setProfile, setLoading } = useAuthStore();
+  const userId = useAuthStore((state) => state.user?.id);
 
   useEffect(() => {
     // Écouter les changements d'authentification
@@ -150,6 +153,24 @@ export default function App() {
       authListener?.subscription.unsubscribe();
     };
   }, []);
+
+  // Notifications en direct, tant qu'un compte est connecté
+  useEffect(() => {
+    if (!userId) return;
+    const { fetch, reset } = useNotificationsStore.getState();
+    const refresh = () => fetch(userId).catch((error) => console.error('Erreur notifications :', error));
+
+    refresh();
+    const unsubscribe = notificationsService.subscribe(userId, (added) => {
+      refresh();
+      if (added) Toast.show({ type: 'info', text1: added.title, text2: added.message });
+    });
+
+    return () => {
+      unsubscribe();
+      reset();
+    };
+  }, [userId]);
 
   return (
     <>

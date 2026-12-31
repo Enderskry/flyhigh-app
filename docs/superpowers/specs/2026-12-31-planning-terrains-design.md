@@ -1,7 +1,7 @@
 # Planning par terrain et arbitrage
 
 **Date :** 2026-12-31
-**Statut :** codé ; migration `20261231000002_planning.sql` à appliquer avant la mise en service
+**Statut :** codé, migration `20261231000002_planning.sql` appliquée
 
 ## Côté club (onglet « Planning »)
 
@@ -26,4 +26,4 @@ En phase finale, les équipes éliminées sont souvent parties. L'appli ne dési
 ## Pas encore fait
 
 - Modifier à la main l'arbitre, l'heure ou le terrain d'un seul match.
-- Notifications (dans l'application, puis sur le téléphone).
+- Rappel avant un match et notifications sur le téléphone, application fermée.
