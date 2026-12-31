@@ -12,17 +12,12 @@ import { fr } from 'date-fns/locale';
 import { authService } from '@/services/auth';
 import { profileService } from '@/services/profileService';
 import { supabase } from '@/services/supabase';
+import LevelBadge from '@/components/team/LevelBadge';
+import { FORMATS, playerLevel } from '@/utils/levels';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { SCREEN_NAMES } from '@/utils/constants';
 import type { Profile, PlayerStats, TournamentHistoryEntry } from '@/types';
-
-const SKILL_LEVEL_LABELS: Record<string, string> = {
-  beginner: 'Débutant',
-  intermediate: 'Intermédiaire',
-  advanced: 'Avancé',
-  expert: 'Expert',
-};
 
 function getMedal(rank?: number): string {
   if (rank === 1) return '🥇';
@@ -113,14 +108,12 @@ export default function ProfileScreen({ navigation }: any) {
                 {profile?.user_type === 'player' ? '👤 Joueur' : '🏢 Club'}
               </Text>
             </View>
-            {profile?.skill_level && (
-              <View style={[styles.badge, styles.badgeLevel]}>
-                <Text style={[styles.badgeText, styles.badgeLevelText]}>
-                  {SKILL_LEVEL_LABELS[profile.skill_level]}
-                </Text>
-              </View>
-            )}
           </View>
+          {isPlayer && (
+            <View style={styles.levels}>
+              {FORMATS.map((f) => <LevelBadge key={f} prefix={f} level={playerLevel(profile, f)} />)}
+            </View>
+          )}
 
           <TouchableOpacity
             style={styles.editButton}
@@ -220,6 +213,13 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     paddingBottom: 100,
   },
+  levels: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
+  },
   heroSection: {
     alignItems: 'center',
     marginBottom: theme.spacing.xl,
@@ -266,14 +266,6 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.semibold,
-    color: theme.colors.primary,
-  },
-  badgeLevel: {
-    backgroundColor: theme.colors.primary + '10',
-    borderWidth: 1,
-    borderColor: theme.colors.primary + '40',
-  },
-  badgeLevelText: {
     color: theme.colors.primary,
   },
   editButton: {

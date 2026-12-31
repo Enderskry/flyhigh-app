@@ -11,21 +11,11 @@ export const POSITION_LABELS: Record<PlayerPosition, string> = {
   libero: 'Libéro',
 };
 
-export const LEVEL_LABELS: Record<TeamLevel, string> = {
-  beginner: 'Débutant',
-  intermediate: 'Intermédiaire',
-  advanced: 'Avancé',
-};
-
 export interface MyTournamentTeam {
   id: string;
   team_name: string;
+  team_level: TeamLevel | null;
   isCaptain: boolean;
-}
-
-/** « Intermédiaire · Passe » */
-export function describePlayer({ level, position }: Pick<PlayerSearch, 'level' | 'position'>): string {
-  return [level && LEVEL_LABELS[level], position && POSITION_LABELS[position]].filter(Boolean).join(' · ');
 }
 
 /** La recherche reste possible pour un tournoi complet : une équipe inscrite peut manquer de joueurs. */
@@ -90,7 +80,7 @@ export const teamSearchService = {
 
     const { data, error } = await supabase
       .from('registrations')
-      .select('team_id, teams:team_id(team_name)')
+      .select('team_id, teams:team_id(team_name, team_level)')
       .eq('tournament_id', tournamentId)
       .in('team_id', ids);
     if (error) throw error;
@@ -100,11 +90,12 @@ export const teamSearchService = {
     return {
       id: mine.team_id,
       team_name: (mine.teams as any)?.team_name ?? 'ton équipe',
+      team_level: (mine.teams as any)?.team_level ?? null,
       isCaptain: captainIds.includes(mine.team_id),
     };
   },
 
-  lookForTeam: (tournamentId: string, level: TeamLevel, position: PlayerPosition, message: string) =>
+  lookForTeam: (tournamentId: string, level: TeamLevel | null, position: PlayerPosition, message: string) =>
     rpc('look_for_team', { p_tournament_id: tournamentId, p_level: level, p_position: position, p_message: message }),
 
   lookForPlayers: (tournamentId: string, teamId: string, spots: number, level: TeamLevel | null, message: string) =>

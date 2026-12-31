@@ -6,7 +6,9 @@ export type TournamentType = 'beach' | 'green' | 'indoor';
 export type TournamentFormat = '2x2' | '4x4' | '6x6';
 export type TournamentGender = 'male' | 'female' | 'mixed';
 export type TournamentStatus = 'draft' | 'open' | 'full' | 'ongoing' | 'finished' | 'cancelled';
-export type TeamLevel = 'beginner' | 'intermediate' | 'advanced';
+/** Du plus faible au plus fort, voir src/utils/levels.ts */
+export type SkillLevel = 'beginner' | 'casual' | 'intermediate' | 'confirmed' | 'advanced' | 'expert';
+export type TeamLevel = SkillLevel;
 export type PaymentMethod = 'onsite' | 'online' | 'both';
 
 
@@ -18,7 +20,9 @@ export interface Profile {
   last_name?: string;
   phone?: string;
   avatar_url?: string;
+  /** Ancien niveau général, remplacé par format_levels */
   skill_level?: SkillLevel;
+  format_levels?: Partial<Record<TournamentFormat, SkillLevel>>;
   created_at: string;
   updated_at: string;
 }
@@ -329,8 +333,6 @@ export interface CreateRegistrationData {
 }
 
 // ─── Profil utilisateur enrichi ───────────────────────────────────────────────
-export type SkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'expert';
-
 export interface PlayerStats {
   tournamentsPlayed: number;
   victories: number;

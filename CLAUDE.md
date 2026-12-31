@@ -62,6 +62,8 @@ Scores and the final bracket go through the `save_match_score` / `launch_bracket
 
 Team search is always tied to a tournament (`teamSearch.ts`). Writes go through RPCs (`look_for_team`, `look_for_players`, `ask_to_join`, `invite_player`, `answer_join_request`, `group_players` for the club, `leave_team`); only withdrawals are direct deletes. Profiles stay private: only the first name is copied into these tables.
 
+Levels: one six-step scale for players, teams and listings (`src/utils/levels.ts`, same order as `level_rank()` in the DB). Players have one level per format in `profiles.format_levels`; `skill_level` is the legacy fallback.
+
 In-app notifications are created only by the DB (`notify_*` functions), never by the app: `notifications` has no insert policy.
 
 Matches queries require explicit FK joins because there are multiple foreign keys between tables — always specify the relation name in Supabase `select()` calls to avoid ambiguity errors.

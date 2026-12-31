@@ -2,6 +2,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Users, Trophy, Award } from 'lucide-react-native';
+import LevelBadge from './LevelBadge';
 import { Team } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -12,24 +13,6 @@ interface TeamCardProps {
 }
 
 export default function TeamCard({ team, onPress }: TeamCardProps) {
-  const getLevelColor = (level?: string) => {
-    switch (level) {
-      case 'beginner': return theme.colors.success;
-      case 'intermediate': return theme.colors.warning;
-      case 'advanced': return theme.colors.error;
-      default: return theme.colors.gray[400];
-    }
-  };
-
-  const getLevelLabel = (level?: string) => {
-    switch (level) {
-      case 'beginner': return 'Débutant';
-      case 'intermediate': return 'Intermédiaire';
-      case 'advanced': return 'Avancé';
-      default: return 'Non défini';
-    }
-  };
-
   return (
     <TouchableOpacity 
       style={[styles.card, commonStyles.shadowMd]} 
@@ -45,9 +28,7 @@ export default function TeamCard({ team, onPress }: TeamCardProps) {
         </View>
         <View style={styles.headerInfo}>
           <Text style={styles.teamName}>{team.team_name}</Text>
-          <View style={[styles.levelBadge, { backgroundColor: getLevelColor(team.team_level) }]}>
-            <Text style={styles.levelText}>{getLevelLabel(team.team_level)}</Text>
-          </View>
+          <LevelBadge level={team.team_level} />
         </View>
       </View>
 
@@ -110,17 +91,6 @@ const styles = StyleSheet.create({
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.gray[900],
     marginBottom: theme.spacing.xs,
-  },
-  levelBadge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs / 2,
-    borderRadius: theme.borderRadius.sm,
-  },
-  levelText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: theme.fontWeight.semibold,
-    color: theme.colors.white,
   },
   stats: {
     flexDirection: 'row',

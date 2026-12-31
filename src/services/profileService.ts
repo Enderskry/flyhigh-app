@@ -2,13 +2,14 @@
 import * as ImagePicker from 'expo-image-picker';
 import { decode } from 'base64-arraybuffer';
 import { supabase } from './supabase';
-import type { PlayerStats, SkillLevel, TournamentHistoryEntry } from '@/types';
+import type { PlayerStats, Profile, TournamentHistoryEntry } from '@/types';
 
 export const profileService = {
   async updateProfile(userId: string, data: {
     first_name: string;
     last_name: string;
-    skill_level?: SkillLevel;
+    skill_level?: null;
+    format_levels?: Profile['format_levels'];
   }): Promise<void> {
     const { error } = await supabase
       .from('profiles')

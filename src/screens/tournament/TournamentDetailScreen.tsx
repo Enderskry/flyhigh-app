@@ -34,6 +34,7 @@ import { tournamentsService } from '@/services/tournaments';
 import { matchesService } from '@/services/matches';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/services/supabase';
+import LevelBadge from '@/components/team/LevelBadge';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
@@ -159,15 +160,6 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
       case 'female': return 'Féminin';
       case 'mixed': return 'Mixte';
       default: return gender;
-    }
-  };
-
-  const getLevelLabel = (level?: string) => {
-    switch (level) {
-      case 'beginner': return 'Débutant';
-      case 'intermediate': return 'Intermédiaire';
-      case 'advanced': return 'Avancé';
-      default: return level || '';
     }
   };
 
@@ -421,11 +413,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
               <View key={reg.id} style={styles.teamItem}>
                 <Text style={styles.teamName}>{reg.teams?.team_name || 'Équipe sans nom'}</Text>
                 <View style={styles.teamBadges}>
-                  {reg.teams?.team_level && (
-                    <View style={styles.levelBadge}>
-                      <Text style={styles.levelText}>{getLevelLabel(reg.teams.team_level)}</Text>
-                    </View>
-                  )}
+                  <LevelBadge level={reg.teams?.team_level} />
                   {poolAssignments[reg.team_id] && (
                     <View style={styles.poolBadge}>
                       <Text style={styles.poolBadgeText}>Poule {poolAssignments[reg.team_id]}</Text>
@@ -674,17 +662,6 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.md,
     color: theme.colors.gray[900],
     flex: 1,
-  },
-  levelBadge: {
-    backgroundColor: theme.colors.gray[100],
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 4,
-    borderRadius: theme.borderRadius.sm,
-  },
-  levelText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: theme.fontWeight.semibold,
-    color: theme.colors.gray[700],
   },
   teamBadges: {
     flexDirection: 'row',

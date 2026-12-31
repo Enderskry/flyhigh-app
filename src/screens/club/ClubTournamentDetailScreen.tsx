@@ -21,6 +21,7 @@ import {
     Play,
 } from 'lucide-react-native';
 import { supabase } from '@/services/supabase';
+import { levelLabel } from '@/utils/levels';
 import { teamSearchService } from '@/services/teamSearch';
 import SoloPlayersPanel from '@/components/team/SoloPlayersPanel';
 import { PlayerSearch, Tournament } from '@/types';
@@ -82,19 +83,6 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
     const onRefresh = () => {
         setRefreshing(true);
         loadTournamentDetails();
-    };
-
-    const getLevelLabel = (level?: string) => {
-        switch (level) {
-            case 'beginner':
-                return 'Débutant';
-            case 'intermediate':
-                return 'Intermédiaire';
-            case 'advanced':
-                return 'Avancé';
-            default:
-                return '';
-        }
     };
 
     if (loading) {
@@ -212,7 +200,7 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
                                     <Text style={styles.teamName}>{reg.teams?.team_name}</Text>
                                     {reg.teams?.team_level && (
                                         <Text style={styles.teamLevel}>
-                                            {getLevelLabel(reg.teams.team_level)}
+                                            {levelLabel(reg.teams.team_level)}
                                         </Text>
                                     )}
                                     <Text style={styles.registrationDate}>

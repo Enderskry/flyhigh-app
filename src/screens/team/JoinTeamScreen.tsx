@@ -17,6 +17,7 @@ import { ArrowLeft, QrCode, X, Users, Trophy } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { teamsService } from '@/services/teams';
 import { Team } from '@/types';
+import { levelLabel } from '@/utils/levels';
 import { theme } from '@/styles/theme';
 import { SCREEN_NAMES } from '@/utils/constants';
 
@@ -102,15 +103,6 @@ export default function JoinTeamScreen({ navigation }: Props) {
     setError(null);
     setPreview(null);
     validateAndPreview(scannedCode);
-  };
-
-  const getLevelLabel = (level?: string) => {
-    switch (level) {
-      case 'beginner': return 'Débutant';
-      case 'intermediate': return 'Intermédiaire';
-      case 'advanced': return 'Avancé';
-      default: return level ?? 'Non défini';
-    }
   };
 
   // Full-screen QR scanner
@@ -226,7 +218,7 @@ export default function JoinTeamScreen({ navigation }: Props) {
                   <Text style={styles.previewTeamName}>{preview.team.team_name}</Text>
                   <View style={styles.previewBadge}>
                     <Text style={styles.previewBadgeText}>
-                      {getLevelLabel(preview.team.team_level)}
+                      {levelLabel(preview.team.team_level) || 'Non défini'}
                     </Text>
                   </View>
                 </View>

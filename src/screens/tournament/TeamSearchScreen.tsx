@@ -14,21 +14,24 @@ import ChoiceChips from '@/components/ui/ChoiceChips';
 import Button from '@/components/ui/Button';
 import { supabase } from '@/services/supabase';
 import {
-  LEVEL_LABELS, MyTournamentTeam, POSITION_LABELS, describePlayer, isSearchOpen, teamSearchService,
+  MyTournamentTeam, POSITION_LABELS, isSearchOpen, teamSearchService,
 } from '@/services/teamSearch';
 import { useAuthStore } from '@/stores/authStore';
 import { useNotificationsStore } from '@/stores/notificationsStore';
-import { JoinRequest, PlayerPosition, PlayerSearch, TeamLevel, TeamOpening } from '@/types';
+import LevelBadge from '@/components/team/LevelBadge';
+import LevelPicker from '@/components/team/LevelPicker';
+import { isCloseLevel, playerLevel, sortByLevel } from '@/utils/levels';
+import { JoinRequest, PlayerPosition, PlayerSearch, TeamLevel, TeamOpening, TournamentFormat } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
-const LEVELS = (Object.keys(LEVEL_LABELS) as TeamLevel[]).map((value) => ({ value, label: LEVEL_LABELS[value] }));
 const POSITIONS = (Object.keys(POSITION_LABELS) as PlayerPosition[])
   .map((value) => ({ value, label: POSITION_LABELS[value] }));
 const SPOTS = [1, 2, 3, 4, 5].map((value) => ({ value, label: String(value) }));
 
 interface Data {
   title: string;
+  format: TournamentFormat;
   open: boolean;
   team: MyTournamentTeam | null;
   players: PlayerSearch[];
@@ -52,7 +55,7 @@ export default function TeamSearchScreen({ route, navigation }: any) {
     if (!userId) return;
     try {
       const [{ data: tournament, error }, team, players, openings, requests] = await Promise.all([
-        supabase.from('tournaments').select('title, status, tournament_date').eq('id', tournamentId).single(),
+        supabase.from('tournaments').select('title, format, status, tournament_date').eq('id', tournamentId).single(),
         teamSearchService.getMyTeam(tournamentId, userId),
         teamSearchService.getPlayers(tournamentId),
         teamSearchService.getOpenings(tournamentId),
@@ -61,6 +64,7 @@ export default function TeamSearchScreen({ route, navigation }: any) {
       if (error) throw error;
       setData({
         title: tournament.title,
+        format: tournament.format,
         open: isSearchOpen(tournament, format(new Date(), 'yyyy-MM-dd')),
         team, players, openings, requests,
       });
@@ -144,16 +148,17 @@ function PlayerSide({ data, userId, tournamentId, run, busy }: {
   data: Data; userId: string; tournamentId: string; run: Run; busy: boolean;
 }) {
   const mine = data.players.find((p) => p.user_id === userId);
-  const profileLevel = useAuthStore((state) => state.profile?.skill_level);
+  const profileLevel = useAuthStore((state) => playerLevel(state.profile, data.format));
   const [editing, setEditing] = useState(false);
-  const [level, setLevel] = useState<TeamLevel>(
-    mine?.level ?? (profileLevel === 'expert' ? 'advanced' : profileLevel) ?? 'intermediate');
+  const [level, setLevel] = useState<TeamLevel | null>(mine?.level ?? profileLevel ?? null);
   const [position, setPosition] = useState<PlayerPosition>(mine?.position ?? 'any');
   const [message, setMessage] = useState(mine?.message ?? '');
 
   const invites = data.requests.filter((r) => r.kind === 'invite' && r.user_id === userId);
   const sent = data.requests.filter((r) => r.kind === 'request' && r.user_id === userId);
-  const openings = data.openings.filter((o) => !invites.some((i) => i.team_id === o.team_id));
+  const myLevel = mine?.level ?? profileLevel;
+  const openings = sortByLevel(
+    data.openings.filter((o) => !invites.some((i) => i.team_id === o.team_id)), myLevel);
 
   return (
     <>
@@ -173,7 +178,7 @@ function PlayerSide({ data, userId, tournamentId, run, busy }: {
 
       <Section title="Je cherche une équipe">
         {mine && !editing ? (
-          <Card title="Ta recherche est en ligne" detail={describePlayer(mine)} message={mine.message}>
+          <Card title="Ta recherche est en ligne" detail={POSITION_LABELS[mine.position ?? 'any']} level={mine.level} message={mine.message}>
             <View style={styles.actions}>
               <LinkButton label="Modifier" onPress={() => setEditing(true)} />
               <LinkButton
@@ -186,7 +191,7 @@ function PlayerSide({ data, userId, tournamentId, run, busy }: {
           </Card>
         ) : (
           <View style={styles.form}>
-            <ChoiceChips label="Ton niveau" options={LEVELS} value={level} onChange={setLevel} />
+            <LevelPicker label={`Ton niveau en ${data.format}`} value={level} onChange={setLevel} />
             <ChoiceChips label="Ton poste" options={POSITIONS} value={position} onChange={setPosition} />
             <MessageInput value={message} onChange={setMessage} placeholder="Ex. : dispo toute la journée" />
             <Text style={styles.hint}>
@@ -194,6 +199,7 @@ function PlayerSide({ data, userId, tournamentId, run, busy }: {
             </Text>
             <Button
               title={mine ? 'Enregistrer' : 'Je cherche une équipe'}
+              disabled={!level}
               loading={busy}
               onPress={async () => {
                 const ok = await run(() => teamSearchService.lookForTeam(tournamentId, level, position, message),
@@ -208,17 +214,18 @@ function PlayerSide({ data, userId, tournamentId, run, busy }: {
       <Section title={`Équipes qui cherchent (${openings.length})`}>
         {openings.length === 0 && (
           <Text style={styles.text}>
-            Aucune pour l'instant.{mine ? ' Tu seras prévenu dès qu\'une équipe cherche.' : ''}
+            Aucune pour l'instant.{mine ? ' Tu seras prévenu dès qu\'une équipe de ton niveau cherche.' : ''}
           </Text>
         )}
         {openings.map((opening) => {
           const request = sent.find((r) => r.team_id === opening.team_id);
-          const wanted = opening.level ? `niveau ${LEVEL_LABELS[opening.level].toLowerCase()}` : 'tous niveaux';
           return (
             <Card
               key={opening.id}
               title={opening.teams?.team_name ?? 'Équipe'}
-              detail={`Il manque ${opening.spots} joueur${opening.spots > 1 ? 's' : ''} · ${wanted}`}
+              detail={`Il manque ${opening.spots} joueur${opening.spots > 1 ? 's' : ''}${opening.level ? '' : ' · tous niveaux'}`}
+              level={opening.level}
+              close={isCloseLevel(opening.level, myLevel)}
               message={opening.message}
             >
               {request ? (
@@ -248,19 +255,21 @@ function CaptainSide({ data, team, tournamentId, run, busy }: {
   const opening = data.openings.find((o) => o.team_id === team.id);
   const [editing, setEditing] = useState(false);
   const [spots, setSpots] = useState(opening?.spots ?? 1);
-  const [level, setLevel] = useState<TeamLevel | 'all'>(opening?.level ?? 'all');
+  const [level, setLevel] = useState<TeamLevel | null>(opening ? opening.level : team.team_level);
   const [message, setMessage] = useState(opening?.message ?? '');
 
   const received = data.requests.filter((r) => r.kind === 'request' && r.team_id === team.id);
   const invited = data.requests.filter((r) => r.kind === 'invite' && r.team_id === team.id);
-  const players = data.players.filter((p) => !received.some((r) => r.user_id === p.user_id));
+  const wanted = opening?.level ?? team.team_level;
+  const players = sortByLevel(
+    data.players.filter((p) => !received.some((r) => r.user_id === p.user_id)), wanted);
 
   return (
     <>
       {received.length > 0 && (
         <Section title="Demandes reçues">
           {received.map((request) => (
-            <Card key={request.id} title={request.player_name} detail={describePlayer(request)}>
+            <Card key={request.id} title={request.player_name} detail={request.position ? POSITION_LABELS[request.position] : undefined} level={request.level} close={isCloseLevel(request.level, wanted)}>
               <Answer
                 busy={busy}
                 onAnswer={(accept) => run(() => teamSearchService.answer(request.id, accept),
@@ -275,7 +284,8 @@ function CaptainSide({ data, team, tournamentId, run, busy }: {
         {opening && !editing ? (
           <Card
             title={`Il vous manque ${opening.spots} joueur${opening.spots > 1 ? 's' : ''}`}
-            detail={opening.level ? `Niveau ${LEVEL_LABELS[opening.level].toLowerCase()}` : 'Tous niveaux'}
+            detail={opening.level ? undefined : 'Tous niveaux'}
+            level={opening.level}
             message={opening.message}
           >
             <View style={styles.actions}>
@@ -294,19 +304,14 @@ function CaptainSide({ data, team, tournamentId, run, busy }: {
         ) : (
           <View style={styles.form}>
             <ChoiceChips label="Combien de joueurs manquent ?" options={SPOTS} value={spots} onChange={setSpots} />
-            <ChoiceChips
-              label="Niveau recherché"
-              options={[{ value: 'all' as const, label: 'Tous' }, ...LEVELS]}
-              value={level}
-              onChange={setLevel}
-            />
+            <LevelPicker label="Niveau recherché" value={level} onChange={setLevel} noneLabel="Tous niveaux" />
             <MessageInput value={message} onChange={setMessage} placeholder="Ex. : on cherche une joueuse, bonne ambiance" />
             <Button
               title={opening ? 'Enregistrer' : 'Publier la recherche'}
               loading={busy}
               onPress={async () => {
                 const ok = await run(() => teamSearchService.lookForPlayers(
-                  tournamentId, team.id, spots, level === 'all' ? null : level, message),
+                  tournamentId, team.id, spots, level, message),
                 opening ? 'Recherche modifiée' : 'Recherche en ligne');
                 if (ok) setEditing(false);
               }}
@@ -318,7 +323,7 @@ function CaptainSide({ data, team, tournamentId, run, busy }: {
       <Section title={`Joueurs sans équipe (${players.length})`}>
         {players.length === 0 && (
           <Text style={styles.text}>
-            Aucun pour l'instant.{opening ? ' Tu seras prévenu dès qu\'un joueur cherche.' : ''}
+            Aucun pour l'instant.{opening ? ' Tu seras prévenu dès qu\'un joueur du bon niveau cherche.' : ''}
           </Text>
         )}
         {players.length > 0 && !opening && (
@@ -327,7 +332,7 @@ function CaptainSide({ data, team, tournamentId, run, busy }: {
         {players.map((player) => {
           const invite = invited.find((r) => r.user_id === player.user_id);
           return (
-            <Card key={player.id} title={player.player_name} detail={describePlayer(player)} message={player.message}>
+            <Card key={player.id} title={player.player_name} detail={POSITION_LABELS[player.position ?? 'any']} level={player.level} close={isCloseLevel(player.level, wanted)} message={player.message}>
               {invite ? (
                 <View style={styles.actions}>
                   <Text style={styles.waiting}>Invitation envoyée</Text>
@@ -381,13 +386,19 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Card({ title, detail, message, children }: {
-  title: string; detail?: string; message?: string | null; children?: React.ReactNode;
+function Card({ title, detail, level, close, message, children }: {
+  title: string; detail?: string; level?: TeamLevel | null; close?: boolean; message?: string | null; children?: React.ReactNode;
 }) {
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>{title}</Text>
       {!!detail && <Text style={styles.text}>{detail}</Text>}
+      {!!level && (
+        <View style={styles.levelRow}>
+          <LevelBadge level={level} />
+          {close && <Text style={styles.close}>Niveau proche</Text>}
+        </View>
+      )}
       {!!message && <Text style={styles.message}>« {message} »</Text>}
       {children}
     </View>
@@ -474,6 +485,8 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: theme.colors.gray[900] },
   text: { fontSize: theme.fontSize.sm, color: theme.colors.gray[700] },
+  levelRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm },
+  close: { fontSize: theme.fontSize.xs, fontWeight: theme.fontWeight.semibold, color: '#2e7d32' },
   message: { fontSize: theme.fontSize.sm, color: theme.colors.gray[800], fontStyle: 'italic' },
   hint: { fontSize: theme.fontSize.xs, color: theme.colors.gray[600] },
   waiting: { flex: 1, fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: '#2e7d32' },

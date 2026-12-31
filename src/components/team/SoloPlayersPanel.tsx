@@ -5,7 +5,9 @@ import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-nativ
 import { CheckSquare, Square } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import Button from '@/components/ui/Button';
-import { describePlayer, teamSearchService } from '@/services/teamSearch';
+import LevelBadge from './LevelBadge';
+import { levelRank, sortByLevel } from '@/utils/levels';
+import { POSITION_LABELS, teamSearchService } from '@/services/teamSearch';
 import { PlayerSearch, TournamentFormat } from '@/types';
 import { theme } from '@/styles/theme';
 
@@ -17,14 +19,18 @@ interface Props {
   onChange: () => void;
 }
 
-export default function SoloPlayersPanel({ tournamentId, format, players, isFull, onChange }: Props) {
+export default function SoloPlayersPanel({ tournamentId, format, players: unsorted, isFull, onChange }: Props) {
   // Dans l'ordre de sélection : le premier devient capitaine
   const [selected, setSelected] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Du plus faible au plus fort : les niveaux proches se suivent
+  const players = sortByLevel(unsorted, 'beginner');
   const size = parseInt(format, 10);
   const chosen = selected.filter((id) => players.some((p) => p.id === id));
+  const ranks = players.filter((p) => chosen.includes(p.id) && p.level).map((p) => levelRank(p.level));
+  const farApart = ranks.length > 1 && Math.max(...ranks) - Math.min(...ranks) > 2;
   const captain = players.find((p) => p.id === chosen[0]);
 
   const toggle = (id: string) =>
@@ -69,7 +75,8 @@ export default function SoloPlayersPanel({ tournamentId, format, players, isFull
             {!isFull && <Icon size={22} color={theme.colors.primaryDark} />}
             <View style={styles.playerInfo}>
               <Text style={styles.playerName}>{player.player_name}</Text>
-              <Text style={styles.text}>{describePlayer(player)}</Text>
+              <Text style={styles.text}>{POSITION_LABELS[player.position ?? 'any']}</Text>
+              <LevelBadge level={player.level} />
               {!!player.message && <Text style={styles.message}>« {player.message} »</Text>}
             </View>
           </TouchableOpacity>
@@ -81,6 +88,7 @@ export default function SoloPlayersPanel({ tournamentId, format, players, isFull
           <Text style={styles.summary}>
             {chosen.length} joueur{chosen.length > 1 ? 's' : ''} sur {size} · capitaine : {captain?.player_name}
           </Text>
+          {farApart && <Text style={styles.warning}>Les niveaux choisis sont éloignés.</Text>}
           <TextInput
             style={styles.input}
             value={name}
@@ -118,7 +126,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.white,
   },
   playerChecked: { borderColor: theme.colors.primary, backgroundColor: theme.colors.primary + '10' },
-  playerInfo: { flex: 1 },
+  warning: { fontSize: theme.fontSize.sm, color: '#b45309' },
+  playerInfo: { flex: 1, gap: 2 },
   playerName: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: theme.colors.gray[900] },
   form: { gap: theme.spacing.sm },
   summary: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: theme.colors.gray[800] },

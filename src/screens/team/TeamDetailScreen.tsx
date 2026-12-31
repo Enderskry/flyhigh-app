@@ -27,6 +27,7 @@ import { matchesService } from '@/services/matches';
 import { getMatchLabel } from '@/services/bracket';
 import { teamsService } from '@/services/teams';
 import { Team, Registration, Tournament, Match } from '@/types';
+import LevelBadge from '@/components/team/LevelBadge';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
@@ -172,24 +173,6 @@ if (matchesSub) supabase.removeChannel(matchesSub);
     loadMatches();
   };
 
-  const getLevelLabel = (level?: string) => {
-    switch (level) {
-      case 'beginner': return 'Débutant';
-      case 'intermediate': return 'Intermédiaire';
-      case 'advanced': return 'Avancé';
-      default: return 'Non défini';
-    }
-  };
-
-  const getLevelColor = (level?: string) => {
-    switch (level) {
-      case 'beginner': return '#10B981';
-      case 'intermediate': return '#F59E0B';
-      case 'advanced': return '#EF4444';
-      default: return theme.colors.gray[400];
-    }
-  };
-
   const handleCopyCode = async () => {
     if (!inviteCode) return;
     await Clipboard.setStringAsync(inviteCode);
@@ -270,11 +253,7 @@ if (matchesSub) supabase.removeChannel(matchesSub);
             </Text>
           </View>
           <Text style={styles.teamName}>{team.team_name}</Text>
-          {team.team_level && (
-            <View style={[styles.levelBadge, { backgroundColor: getLevelColor(team.team_level) }]}>
-              <Text style={styles.levelText}>{getLevelLabel(team.team_level)}</Text>
-            </View>
-          )}
+          <LevelBadge level={team.team_level} />
         </View>
 
         {/* Tournoi */}
@@ -495,16 +474,6 @@ const styles = StyleSheet.create({
     fontWeight: theme.fontWeight.bold,
     color: theme.colors.gray[900],
     marginBottom: theme.spacing.sm,
-  },
-  levelBadge: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: 4,
-    borderRadius: theme.borderRadius.full,
-  },
-  levelText: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: theme.fontWeight.semibold,
-    color: theme.colors.white,
   },
 
   // Sections

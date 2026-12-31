@@ -24,6 +24,9 @@ const ONE_REFEREE = fs.readFileSync(
 const TEAM_SEARCH = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20270101000001_recherche_equipe.sql'), 'utf8');
 
+const LEVELS = fs.readFileSync(
+  path.join(__dirname, '../supabase/migrations/20270102000001_niveaux.sql'), 'utf8');
+
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
 const CLUB_USER = uuid('c', 1);
@@ -40,7 +43,7 @@ const SCHEMA = `
 reset role; drop schema public cascade; create schema public;
 grant usage on schema public to anon, authenticated;
 create table clubs (id uuid primary key, user_id uuid);
-create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open', tournament_date date default current_date + 30);
+create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open', format text default '4x4', tournament_date date default current_date + 30);
 create table teams (id uuid primary key default gen_random_uuid(), team_name text, captain_id uuid, team_level text);
 create table team_members (team_id uuid references teams, user_id uuid, is_active boolean default true, role text default 'player', unique (team_id, user_id));
 create table profiles (id uuid primary key, email text, first_name text, last_name text, skill_level text);
@@ -94,6 +97,8 @@ async function setup(teamCount, bestOf = 1) {
   await db.exec(ONE_REFEREE);
   await db.exec(TEAM_SEARCH);
   await db.exec(TEAM_SEARCH);
+  await db.exec(LEVELS);
+  await db.exec(LEVELS);
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
   await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
   const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
@@ -545,4 +550,33 @@ test('recherche : le club forme une équipe avec des joueurs seuls', async () =>
   assert.equal((await c.admin('select * from registrations where team_id = $1', [id])).length, 1);
   assert.deepEqual(await c.admin('select player_name from player_searches'), [{ player_name: 'Zoé' }]);
   assert.ok((await c.news(c.lea)).includes('Le club t\'a trouvé une équipe : Les Solos'));
+});
+
+test('niveaux : un par format, et seuls les niveaux proches sont prévenus', async () => {
+  const c = await setupSearch();
+  const look = (user, level) => c.by(user, `select look_for_team($1, $2, 'any', '')`, [T, level]);
+  const open = (user, team, level) => c.by(user, 'select look_for_players($1, $2, 2, $3, null)', [T, team, level]);
+  await look(c.lea, 'casual');
+  await look(c.tom, 'advanced');
+  await open(c.ana, c.teams[0], 'confirmed');
+  assert.deepEqual(await c.news(c.lea), [], 'trop loin de son niveau');
+  assert.deepEqual(await c.news(c.tom), ['Smash cherche du monde']);
+  await open(c.bob, c.teams[1], null);
+  assert.deepEqual(await c.news(c.lea), ['Block cherche du monde'], 'tous niveaux : tout le monde est prévenu');
+
+  await look(c.zoe, 'beginner');
+  assert.deepEqual(await c.news(c.ana), []);
+  assert.deepEqual(await c.news(c.bob), ['Zoé cherche une équipe']);
+
+  // Sans annonce, la demande porte le niveau du format joué
+  await c.admin(`update profiles set format_levels = '{"4x4": "confirmed", "2x2": "casual"}' where id = $1`, [c.max]);
+  await c.ask(c.max, c.teams[0]);
+  assert.deepEqual(await c.admin('select level from join_requests'), [{ level: 'confirmed' }]);
+  await assert.rejects(c.admin(`update profiles set format_levels = '{"4x4": "pro"}'`), /format_levels_check/);
+  await assert.rejects(c.admin(`update profiles set format_levels = '{"9x9": "expert"}'`), /format_levels_check/);
+  await assert.rejects(look(c.lea, 'pro'), /level_check/);
+
+  const ids = (await c.admin('select id from player_searches')).map((x) => x.id);
+  const [{ id }] = await c.by(CLUB_USER, 'select group_players($1, $2, $3) id', [T, 'Les Solos', ids]);
+  assert.deepEqual(await c.admin('select team_level from teams where id = $1', [id]), [{ team_level: 'casual' }], 'niveau du milieu');
 });
