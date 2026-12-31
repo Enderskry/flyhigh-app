@@ -639,14 +639,14 @@ test('téléphone : un rappel 15 minutes avant, une seule fois, relancé si l\'h
     values ($1, 'pool', '2', now() + interval '20 minutes', $2) returning id`, [T, c.teams[1]]);
   await c.admin(`insert into match_teams (match_id, team_id, side) values ($1, $2, 'team_a'), ($1, $3, 'team_b')`, [m.id, c.teams[0], c.teams[2]]);
   const remind = () => c.admin('select remind_matches()');
-  const move = (minutes) => c.admin(`update matches set scheduled_time = now() + make_interval(mins => $1)`, [minutes]);
+  const move = (minutes) => c.admin(`update matches set scheduled_time = now() + make_interval(mins => $1) where id = $2`, [minutes, m.id]);
   await remind();
   assert.deepEqual(await c.news(c.ana), [], 'trop tôt');
 
   await move(12);
   await remind();
   await remind();
-  const [{ h }] = await c.admin(`select to_char(scheduled_time at time zone 'Europe/Paris', 'HH24"h"MI') h from matches`);
+  const [{ h }] = await c.admin(`select to_char(scheduled_time at time zone 'Europe/Paris', 'HH24"h"MI') h from matches where id = $1`, [m.id]);
   assert.deepEqual(await c.news(c.ana), [`Tu joues à ${h} · terrain 2`]);
   assert.deepEqual(await c.news(c.bob), [`Tu arbitres à ${h} · terrain 2`]);
 
