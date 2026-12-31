@@ -30,6 +30,9 @@ const LEVELS = fs.readFileSync(
 const RANKS = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20270103000001_rangs.sql'), 'utf8');
 
+const PUSH = fs.readFileSync(
+  path.join(__dirname, '../supabase/migrations/20270104000001_notifications_telephone.sql'), 'utf8');
+
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
 const CLUB_USER = uuid('c', 1);
@@ -41,7 +44,10 @@ create role anon; create role authenticated;
 create schema auth;
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
-grant usage on schema auth to authenticated;`;
+grant usage on schema auth to authenticated;
+create schema net; create table net.sent (url text, body jsonb);
+create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language sql as
+  $$ insert into net.sent values (url, body); select 1::bigint $$;`;
 const SCHEMA = `
 reset role; drop schema public cascade; create schema public;
 grant usage on schema public to anon, authenticated;
@@ -104,6 +110,9 @@ async function setup(teamCount, bestOf = 1) {
   await db.exec(LEVELS);
   await db.exec(RANKS);
   await db.exec(RANKS);
+  await db.exec(PUSH);
+  await db.exec(PUSH);
+  await db.exec('truncate net.sent');
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
   await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
   const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
@@ -586,4 +595,71 @@ test('niveaux : un par format, et seuls les niveaux proches sont prévenus', asy
   const ids = (await c.admin('select id from player_searches')).map((x) => x.id);
   const [{ id }] = await c.by(CLUB_USER, 'select group_players($1, $2, $3) id', [T, 'Les Solos', ids]);
   assert.deepEqual(await c.admin('select team_level from teams where id = $1', [id]), [{ team_level: 'casual' }], 'niveau du milieu');
+});
+
+const TOKEN = (n) => `ExponentPushToken[${n}]`;
+
+test('téléphone : chaque notification part vers les téléphones du destinataire', async () => {
+  const c = await setupSearch();
+  const register = (user, token) => c.by(user, 'select register_push_token($1)', [token]);
+  await register(c.ana, TOKEN('ana1'));
+  await register(c.ana, TOKEN('ana2'));
+  await register(c.bob, TOKEN('partage'));
+  await register(c.lea, TOKEN('partage')); // téléphone prêté : il suit le dernier compte
+  await assert.rejects(register(c.tom, 'https://pirate.example'), /push_tokens_token_check/);
+  await assert.rejects(c.by(c.tom, 'select * from push_tokens'), /permission denied/);
+  await assert.rejects(c.by(c.tom, 'select remind_matches()'), /permission denied/);
+
+  await c.open(c.ana, c.teams[0], 1);
+  await c.search(c.lea);
+  const sent = async () => (await c.admin('select body from net.sent')).flatMap((x) => x.body);
+  let messages = await sent();
+  assert.deepEqual(messages.map((m) => m.to).sort(), [TOKEN('ana1'), TOKEN('ana2')]);
+  assert.equal(messages[0].title, 'Léa cherche une équipe');
+  assert.deepEqual(messages[0].data, { type: 'team_search', tournament_id: T, team_id: null });
+
+  await c.by(c.tom, 'select unregister_push_token($1)', [TOKEN('ana1')]);
+  await c.by(c.ana, 'select unregister_push_token($1)', [TOKEN('ana2')]);
+  assert.deepEqual((await c.admin('select token from push_tokens order by 1')).map((x) => x.token), [TOKEN('ana1'), TOKEN('partage')],
+    'on ne retire que ses téléphones');
+
+  // Service d'envoi en panne : la demande est quand même enregistrée
+  await c.admin('alter table net.sent rename to en_panne');
+  try {
+    await c.ask(c.lea, c.teams[0]);
+    assert.equal((await c.admin('select * from join_requests')).length, 1);
+  } finally {
+    await c.admin('alter table net.en_panne rename to sent');
+  }
+});
+
+test('téléphone : un rappel 15 minutes avant, une seule fois, relancé si l\'horaire change', async () => {
+  const c = await setupSearch();
+  const [m] = await c.admin(`insert into matches (tournament_id, match_type, court_number, scheduled_time, referee_team_id)
+    values ($1, 'pool', '2', now() + interval '20 minutes', $2) returning id`, [T, c.teams[1]]);
+  await c.admin(`insert into match_teams (match_id, team_id, side) values ($1, $2, 'team_a'), ($1, $3, 'team_b')`, [m.id, c.teams[0], c.teams[2]]);
+  const remind = () => c.admin('select remind_matches()');
+  const move = (minutes) => c.admin(`update matches set scheduled_time = now() + make_interval(mins => $1)`, [minutes]);
+  await remind();
+  assert.deepEqual(await c.news(c.ana), [], 'trop tôt');
+
+  await move(12);
+  await remind();
+  await remind();
+  const [{ h }] = await c.admin(`select to_char(scheduled_time at time zone 'Europe/Paris', 'HH24"h"MI') h from matches`);
+  assert.deepEqual(await c.news(c.ana), [`Tu joues à ${h} · terrain 2`]);
+  assert.deepEqual(await c.news(c.bob), [`Tu arbitres à ${h} · terrain 2`]);
+
+  await c.admin('update notifications set is_read = true');
+  await move(40);
+  await remind();
+  assert.equal((await c.news(c.ana)).length, 1);
+  await move(14);
+  await remind();
+  assert.equal((await c.news(c.ana)).length, 2, 'match décalé : nouveau rappel');
+
+  await move(10);
+  await c.admin(`update tournaments set status = 'cancelled'`);
+  await remind();
+  assert.equal((await c.news(c.ana)).length, 2, 'tournoi annulé : rien');
 });

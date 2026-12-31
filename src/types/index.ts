@@ -300,7 +300,8 @@ export type NotificationType =
   | 'team_invite'
   | 'schedule'
   | 'next_match'
-  | 'team_search';
+  | 'team_search'
+  | 'match_soon';
 
 export interface Notification {
   id: string;

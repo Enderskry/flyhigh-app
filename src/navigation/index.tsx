@@ -1,14 +1,16 @@
 // src/navigation/index.tsx
 import React from 'react';
-import { NavigationContainer, LinkingOptions } from '@react-navigation/native';
+import { NavigationContainer, LinkingOptions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Home, Trophy, User, Building, PlusCircle, QrCode } from 'lucide-react-native';
 import { Platform } from 'react-native';
 import { COLORS, SCREEN_NAMES } from '@/utils/constants';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { authService } from '@/services/auth';
+import { PushData, onPushOpened, registerPush } from '@/services/push';
+import { openNotification } from './openNotification';
 
 // Screens  Joueur
 import LoginScreen from '@/screens/auth/LoginScreen';
@@ -51,6 +53,8 @@ const linking: LinkingOptions<RootStackParamList> = {
     },
   },
 };
+
+const navigationRef = createNavigationContainerRef<any>();
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -141,6 +145,29 @@ export function AppNavigation() {
   const loading = !!user && checked?.userId !== user.id;
   const isClub = !!checked?.isClub;
 
+  // Notification touchée : gardée jusqu'à ce que les écrans du compte soient prêts
+  const opened = useRef<PushData | null>(null);
+  const ready = !!user && !loading;
+  const openPending = () => {
+    if (!opened.current || !ready || !navigationRef.isReady()) return;
+    openNotification(navigationRef.navigate as any, opened.current);
+    opened.current = null;
+  };
+  const latestOpenPending = useRef(openPending);
+  latestOpenPending.current = openPending;
+
+  useEffect(() => onPushOpened((data) => {
+    opened.current = data;
+    latestOpenPending.current();
+  }), []);
+
+  useEffect(() => {
+    if (!ready) return;
+    latestOpenPending.current();
+    // Seuls les joueurs reçoivent des notifications pour l'instant
+    if (!isClub) registerPush().catch((error) => console.error('Erreur notifications du téléphone :', error));
+  }, [ready, isClub, user?.id]);
+
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
@@ -150,7 +177,7 @@ export function AppNavigation() {
   }
 
   return (
-    <NavigationContainer linking={linking}>
+    <NavigationContainer ref={navigationRef} linking={linking} onReady={openPending}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {!session ? (
           <>
