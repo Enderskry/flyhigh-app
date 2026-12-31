@@ -93,6 +93,13 @@ for (const [teams, qualifiers] of [[16, 8], [15, 8], [16, 4], [16, 16], [20, 8]]
           && Math.floor(x.bracket_position / 2) === m.bracket_position)) assert.ok(slotOf(q.id) < slotOf(m.id));
       }
     }
+    // Une équipe peut-être éliminée, donc partie, n'est jamais désignée arbitre
+    for (const p of planned.filter((x) => x.referee_team_id)) {
+      const known = matches.filter((m) => m.match_teams.some((mt) => mt.team_id === p.referee_team_id));
+      assert.ok(known.some((m) => slotOf(m.id) >= p.slot - 1), `${p.referee_team_id} est peut-être partie`);
+    }
+    assert.ok(planned.some((p) => p.referee_team_id), 'les premiers tours ont des arbitres');
+
     // Tournoi joué avec des vainqueurs au hasard : personne n'est attendu à deux endroits
     for (let draw = 0; draw < 20; draw++) {
       const played = matches.map((m) => ({ ...m, match_teams: [...m.match_teams] }));

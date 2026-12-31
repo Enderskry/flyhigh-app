@@ -43,6 +43,7 @@ function getPossibleTeams(match: MatchWithTeams, matches: MatchWithTeams[]): str
  * - une équipe n'est jamais attendue à deux endroits en même temps, arbitrage compris ;
  * - elle évite de jouer trois matchs de suite ;
  * - l'arbitrage tourne entre les équipes qui ne jouent pas : celle qui a le moins arbitré passe d'abord ;
+ * - en phase finale, seule une équipe encore sur place arbitre : les éliminées sont souvent parties ;
  * - la finale se joue en dernier.
  */
 export function planSchedule(matches: MatchWithTeams[], courts: number, referees: boolean): PlannedSlot[] {
@@ -69,6 +70,10 @@ export function planSchedule(matches: MatchWithTeams[], courts: number, referees
     return next.length > 0 ? 1 + Math.max(...next.map(depth)) : 0;
   };
   const depths = new Map(toPlan.map((m) => [m.id, depth(m)]));
+
+  // Présence certaine : l'équipe a un match déjà connu à venir, ou vient d'en jouer un
+  const isPresent = (id: string, slot: number) => toPlan.some((m) =>
+    m.match_teams.some((mt) => mt.team_id === id) && (slotOf.get(m.id) ?? Infinity) >= slot - 1);
 
   const planned: PlannedSlot[] = [];
   const slotOf = new Map<string, number>();
@@ -107,15 +112,17 @@ export function planSchedule(matches: MatchWithTeams[], courts: number, referees
     }
 
     for (const id of busy) playedIn.get(id)?.add(slot);
+    for (const match of chosen) slotOf.set(match.id, slot);
     chosen.forEach((match, index) => {
-      const candidates = referees ? teams.filter((id) => !busy.has(id)) : [];
+      const candidates = referees
+        ? teams.filter((id) => !busy.has(id) && (!match.bracket || isPresent(id, slot)))
+        : [];
       candidates.sort((a, b) => duties.get(a)! - duties.get(b)! || lastPlayed(a) - lastPlayed(b));
       const referee = candidates[0] ?? null;
       if (referee) {
         busy.add(referee);
         duties.set(referee, duties.get(referee)! + 1);
       }
-      slotOf.set(match.id, slot);
       planned.push({ match_id: match.id, court: index + 1, slot, referee_team_id: referee });
     });
     remaining = remaining.filter((m) => !slotOf.has(m.id));

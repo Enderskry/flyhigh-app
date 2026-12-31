@@ -143,6 +143,7 @@ function ScheduleForm({
     end = times[times.length - 1] + durationMin;
     if (end > 24 * 60) error = 'Le planning dépasse minuit : ajoute un terrain ou raccourcis les matchs';
   }
+  const isBracket = toPlay.some((m) => m.bracket);
   const { min, max, missing } = getRefereeSpread(matches, planned);
 
   return (
@@ -175,8 +176,10 @@ function ScheduleForm({
             </Text>
           )}
           {referees && missing > 0 && (
-            <Text style={styles.warning}>
-              {missing} match{missing > 1 ? 's' : ''} sans équipe libre pour arbitrer. Avec moins de terrains, il y en aurait plus.
+            <Text style={isBracket ? styles.hint : styles.warning}>
+              {isBracket
+                ? `Arbitre à trouver sur place pour ${missing} match${missing > 1 ? 's' : ''} : les équipes éliminées sont peut-être parties.`
+                : `${missing} match${missing > 1 ? 's' : ''} sans équipe libre pour arbitrer. Avec moins de terrains, il y en aurait plus.`}
             </Text>
           )}
         </View>
@@ -226,7 +229,7 @@ function SwitchRow({ label, value, onChange }: { label: string; value: boolean; 
   );
 }
 
-function ScheduleList({ matches, poolNames, teamNames, onMatchPress }: Props) {
+function ScheduleList({ matches, settings, poolNames, teamNames, onMatchPress }: Props) {
   const byTime = new Map<string, MatchWithTeams[]>();
   for (const match of [...matches].filter((m) => m.scheduled_time).sort(compareSchedule)) {
     const time = formatMatchTime(match.scheduled_time!);
@@ -257,8 +260,10 @@ function ScheduleList({ matches, poolNames, teamNames, onMatchPress }: Props) {
                   {finished && (
                     <Text style={styles.score}>{getSets(a, b).map(([x, y]) => `${x}–${y}`).join('  ')}</Text>
                   )}
-                  {match.referee_team_id && (
+                  {match.referee_team_id ? (
                     <Text style={styles.referee}>Arbitre : {teamNames[match.referee_team_id] ?? '—'}</Text>
+                  ) : settings?.referees && !finished && (
+                    <Text style={styles.referee}>Arbitre à trouver sur place</Text>
                   )}
                 </TouchableOpacity>
               );

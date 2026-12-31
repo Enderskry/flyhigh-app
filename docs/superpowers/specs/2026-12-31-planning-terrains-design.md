@@ -14,6 +14,8 @@
 
 Les pratiques varient selon les clubs, donc l'option se désactive. Par défaut, l'arbitrage tourne entre les équipes qui ne jouent pas, et celle qui a le moins arbitré passe d'abord. La règle « le gagnant arbitre » est écartée : une équipe qui gagne toujours arbitrerait sans arrêt.
 
+En phase finale, les équipes éliminées sont souvent parties. L'appli ne désigne donc que des équipes sûrement présentes (match connu à venir, ou qui vient de se terminer) ; sinon, l'arbitre est à trouver sur place.
+
 ## Règles du calcul (`src/services/schedule.ts`)
 
 - Une équipe n'est jamais attendue à deux endroits en même temps, arbitrage compris.
