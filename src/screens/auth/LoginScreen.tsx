@@ -1,6 +1,7 @@
 // src/screens/auth/LoginScreen.tsx
 import React, { useState } from 'react';
 import {
+  Image,
   View,
   Text,
   StyleSheet,
@@ -45,8 +46,8 @@ export default function LoginScreen({ navigation }: any) {
       >
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.header}>
-            <Text style={styles.logo}>🏐</Text>
-            <Text style={styles.title}>Project FlyHigh</Text>
+            <Image source={require('../../../assets/icon.png')} style={styles.logo} accessible={false} />
+            <Text style={styles.title}>FlyHigh</Text>
             <Text style={styles.subtitle}>Connectez-vous à votre compte</Text>
           </View>
 
@@ -103,7 +104,9 @@ const styles = StyleSheet.create({
     marginBottom: 40,
   },
   logo: {
-    fontSize: 80,
+    width: 80,
+    height: 80,
+    borderRadius: 17,
     marginBottom: 16,
   },
   title: {

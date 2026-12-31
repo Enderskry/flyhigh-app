@@ -1,6 +1,7 @@
 // src/screens/auth/RegisterScreen.tsx
 import React, { useState } from 'react';
 import {
+  Image,
   View,
   Text,
   StyleSheet,
@@ -82,7 +83,7 @@ export default function RegisterScreen({ navigation }: any) {
       >
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.header}>
-            <Text style={styles.logo}>🏐</Text>
+            <Image source={require('../../../assets/icon.png')} style={styles.logo} accessible={false} />
             <Text style={styles.title}>Créer un compte</Text>
             <Text style={styles.subtitle}>
               {userType === 'player' 
@@ -220,7 +221,9 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   logo: {
-    fontSize: 60,
+    width: 60,
+    height: 60,
+    borderRadius: 13,
     marginBottom: 12,
   },
   title: {
