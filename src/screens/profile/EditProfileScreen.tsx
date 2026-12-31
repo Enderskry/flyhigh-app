@@ -192,6 +192,7 @@ export default function EditProfileScreen({ navigation }: any) {
                 <LevelPicker
                   key={f}
                   label={`En ${f}`}
+                  format={f}
                   value={levels[f] ?? null}
                   onChange={(level) => setLevels((prev) => ({ ...prev, [f]: level ?? undefined }))}
                   noneLabel="Je ne joue pas dans ce format"

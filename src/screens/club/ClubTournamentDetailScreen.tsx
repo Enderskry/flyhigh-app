@@ -21,7 +21,7 @@ import {
     Play,
 } from 'lucide-react-native';
 import { supabase } from '@/services/supabase';
-import { levelLabel } from '@/utils/levels';
+import LevelBadge from '@/components/team/LevelBadge';
 import { teamSearchService } from '@/services/teamSearch';
 import SoloPlayersPanel from '@/components/team/SoloPlayersPanel';
 import { PlayerSearch, Tournament } from '@/types';
@@ -198,11 +198,7 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
                                 </View>
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.teamName}>{reg.teams?.team_name}</Text>
-                                    {reg.teams?.team_level && (
-                                        <Text style={styles.teamLevel}>
-                                            {levelLabel(reg.teams.team_level)}
-                                        </Text>
-                                    )}
+                                    <LevelBadge level={reg.teams?.team_level} />
                                     <Text style={styles.registrationDate}>
                                         Inscrit le{' '}
                                         {new Date(reg.registered_at).toLocaleDateString('fr-FR')}
@@ -336,11 +332,6 @@ const styles = StyleSheet.create({
         fontSize: theme.fontSize.md,
         fontWeight: theme.fontWeight.bold,
         color: theme.colors.gray[900],
-        marginBottom: 2,
-    },
-    teamLevel: {
-        fontSize: theme.fontSize.sm,
-        color: theme.colors.gray[600],
         marginBottom: 2,
     },
     registrationDate: {

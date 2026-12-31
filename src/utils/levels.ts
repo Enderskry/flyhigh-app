@@ -4,17 +4,65 @@ import { Profile, SkillLevel, TournamentFormat } from '@/types';
 
 export const FORMATS: TournamentFormat[] = ['2x2', '4x4', '6x6'];
 
+export interface Level {
+  value: SkillLevel;
+  label: string;
+  description: string;
+  /** Championnats où l'on trouve ce niveau. Repères : l'équivalence entre fédérations n'est pas officielle. */
+  league: string;
+  /** Tournois de beach en 2x2 (séries de la FFvolley) */
+  beach?: string;
+}
+
 /** Du plus faible au plus fort. Même ordre que level_rank() dans la base. */
-export const LEVELS: { value: SkillLevel; label: string; description: string }[] = [
-  { value: 'beginner', label: 'Débutant', description: 'Premiers matchs ou reprise : service et manchette encore hésitants.' },
-  { value: 'casual', label: 'Loisir', description: 'La balle revient souvent, mais peu de vraies passes ni d\'attaques.' },
-  { value: 'intermediate', label: 'Intermédiaire', description: 'Service régulier, et trois touches quand la balle est facile.' },
-  { value: 'confirmed', label: 'Confirmé', description: 'Réception, passe et attaque s\'enchaînent. Chacun sait où se placer.' },
-  { value: 'advanced', label: 'Avancé', description: 'À l\'aise sous pression, souvent dans le tableau final des tournois loisir.' },
-  { value: 'expert', label: 'Expert', description: 'Joue ou a joué en championnat, au niveau régional ou plus.' },
+export const LEVELS: Level[] = [
+  {
+    value: 'beginner', label: 'Bronze',
+    description: 'Découverte ou reprise : service et manchette encore hésitants.',
+    league: 'Jamais joué en championnat',
+  },
+  {
+    value: 'casual', label: 'Argent',
+    description: 'Les échanges durent, avec parfois trois touches.',
+    league: 'Loisir, ou débuts en FSGT / UFOLEP',
+  },
+  {
+    value: 'intermediate', label: 'Or',
+    description: 'Service régulier, et une attaque dès que la passe le permet.',
+    league: 'FSGT, UFOLEP ou Compet\'Lib',
+  },
+  {
+    value: 'confirmed', label: 'Platine',
+    description: 'Réception, passe et attaque s\'enchaînent. Chacun tient son poste.',
+    league: 'FFVB Départementale, haut niveau FSGT / UFOLEP',
+    beach: 'Beach Série 3',
+  },
+  {
+    value: 'advanced', label: 'Diamant',
+    description: 'À l\'aise sous pression, avec un vrai système de jeu.',
+    league: 'FFVB Régionale',
+    beach: 'Beach Série 2',
+  },
+  {
+    value: 'expert', label: 'Master',
+    description: 'Rythme de compétition et très peu de fautes.',
+    league: 'FFVB Pré-nationale ou Nationale 3',
+    beach: 'Beach Série 1',
+  },
+  {
+    value: 'elite', label: 'Élite',
+    description: 'Haut niveau national.',
+    league: 'FFVB Nationale 2, Élite ou Ligue',
+    beach: 'Championnat de France de beach',
+  },
 ];
 
-/** De 1 à 6, 0 si le niveau est inconnu. */
+/** « FFVB Régionale · Beach Série 2 » : le beach n'est cité qu'en 2x2. */
+export function levelReference(level: Level, format?: TournamentFormat): string {
+  return format === '2x2' && level.beach ? `${level.league} · ${level.beach}` : level.league;
+}
+
+/** De 1 à 7, 0 si le niveau est inconnu. */
 export function levelRank(level?: string | null): number {
   return LEVELS.findIndex((l) => l.value === level) + 1;
 }

@@ -12,8 +12,8 @@ import { fr } from 'date-fns/locale';
 import { authService } from '@/services/auth';
 import { profileService } from '@/services/profileService';
 import { supabase } from '@/services/supabase';
-import LevelBadge from '@/components/team/LevelBadge';
-import { FORMATS, playerLevel } from '@/utils/levels';
+import { LevelEmblem } from '@/components/team/LevelBadge';
+import { FORMATS, levelLabel, playerLevel } from '@/utils/levels';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { SCREEN_NAMES } from '@/utils/constants';
@@ -111,7 +111,16 @@ export default function ProfileScreen({ navigation }: any) {
           </View>
           {isPlayer && (
             <View style={styles.levels}>
-              {FORMATS.map((f) => <LevelBadge key={f} prefix={f} level={playerLevel(profile, f)} />)}
+              {FORMATS.map((f) => {
+                const level = playerLevel(profile, f);
+                return level && (
+                  <View key={f} style={styles.level}>
+                    <LevelEmblem level={level} size={52} />
+                    <Text style={styles.levelName}>{levelLabel(level)}</Text>
+                    <Text style={styles.levelFormat}>{f}</Text>
+                  </View>
+                );
+              })}
             </View>
           )}
 
@@ -217,9 +226,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: theme.spacing.sm,
+    gap: theme.spacing.lg,
     marginBottom: theme.spacing.md,
   },
+  level: { alignItems: 'center', minWidth: 64 },
+  levelName: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.bold, color: theme.colors.gray[900], marginTop: 4 },
+  levelFormat: { fontSize: theme.fontSize.xs, color: theme.colors.gray[600] },
   heroSection: {
     alignItems: 'center',
     marginBottom: theme.spacing.xl,

@@ -8,7 +8,7 @@ const levels = loadService('../utils/levels.ts', null);
 
 test('niveaux : proches, triés, et repris de l\'ancien niveau', () => {
   assert.equal(levels.levelRank('beginner'), 1);
-  assert.equal(levels.levelRank('expert'), 6);
+  assert.equal(levels.levelRank('elite'), 7);
   assert.equal(levels.levelRank(null), 0);
   assert.ok(levels.isCloseLevel('confirmed', 'advanced'));
   assert.ok(!levels.isCloseLevel('casual', 'confirmed'));
@@ -20,7 +20,13 @@ test('niveaux : proches, triés, et repris de l\'ancien niveau', () => {
 });
 
 test('niveaux : même ordre dans l\'appli et dans la base', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20270102000001_niveaux.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20270103000001_rangs.sql'), 'utf8');
   const order = sql.match(/array_position\(array\[(.*?)\]/)[1].replace(/'/g, '').split(', ');
   assert.deepEqual(Array.from(levels.LEVELS, (l) => l.value), order);
+});
+
+test('niveaux : les séries de beach ne sont citées qu\'en 2x2', () => {
+  const diamond = levels.LEVELS.find((l) => l.label === 'Diamant');
+  assert.equal(levels.levelReference(diamond, '2x2'), 'FFVB Régionale · Beach Série 2');
+  assert.equal(levels.levelReference(diamond, '4x4'), 'FFVB Régionale');
 });

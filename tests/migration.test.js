@@ -27,6 +27,9 @@ const TEAM_SEARCH = fs.readFileSync(
 const LEVELS = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20270102000001_niveaux.sql'), 'utf8');
 
+const RANKS = fs.readFileSync(
+  path.join(__dirname, '../supabase/migrations/20270103000001_rangs.sql'), 'utf8');
+
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
 const CLUB_USER = uuid('c', 1);
@@ -99,6 +102,8 @@ async function setup(teamCount, bestOf = 1) {
   await db.exec(TEAM_SEARCH);
   await db.exec(LEVELS);
   await db.exec(LEVELS);
+  await db.exec(RANKS);
+  await db.exec(RANKS);
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
   await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
   const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
@@ -575,6 +580,8 @@ test('niveaux : un par format, et seuls les niveaux proches sont prévenus', asy
   await assert.rejects(c.admin(`update profiles set format_levels = '{"4x4": "pro"}'`), /format_levels_check/);
   await assert.rejects(c.admin(`update profiles set format_levels = '{"9x9": "expert"}'`), /format_levels_check/);
   await assert.rejects(look(c.lea, 'pro'), /level_check/);
+  await c.admin(`update profiles set format_levels = '{"6x6": "elite"}' where id = $1`, [c.max]);
+  assert.deepEqual(await c.admin(`select level_rank('elite') r`), [{ r: 7 }]);
 
   const ids = (await c.admin('select id from player_searches')).map((x) => x.id);
   const [{ id }] = await c.by(CLUB_USER, 'select group_players($1, $2, $3) id', [T, 'Les Solos', ids]);

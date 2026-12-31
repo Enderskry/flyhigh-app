@@ -7,7 +7,7 @@ export type TournamentFormat = '2x2' | '4x4' | '6x6';
 export type TournamentGender = 'male' | 'female' | 'mixed';
 export type TournamentStatus = 'draft' | 'open' | 'full' | 'ongoing' | 'finished' | 'cancelled';
 /** Du plus faible au plus fort, voir src/utils/levels.ts */
-export type SkillLevel = 'beginner' | 'casual' | 'intermediate' | 'confirmed' | 'advanced' | 'expert';
+export type SkillLevel = 'beginner' | 'casual' | 'intermediate' | 'confirmed' | 'advanced' | 'expert' | 'elite';
 export type TeamLevel = SkillLevel;
 export type PaymentMethod = 'onsite' | 'online' | 'both';
 

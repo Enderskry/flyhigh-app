@@ -191,7 +191,7 @@ function PlayerSide({ data, userId, tournamentId, run, busy }: {
           </Card>
         ) : (
           <View style={styles.form}>
-            <LevelPicker label={`Ton niveau en ${data.format}`} value={level} onChange={setLevel} />
+            <LevelPicker format={data.format} label={`Ton niveau en ${data.format}`} value={level} onChange={setLevel} />
             <ChoiceChips label="Ton poste" options={POSITIONS} value={position} onChange={setPosition} />
             <MessageInput value={message} onChange={setMessage} placeholder="Ex. : dispo toute la journée" />
             <Text style={styles.hint}>
@@ -304,7 +304,7 @@ function CaptainSide({ data, team, tournamentId, run, busy }: {
         ) : (
           <View style={styles.form}>
             <ChoiceChips label="Combien de joueurs manquent ?" options={SPOTS} value={spots} onChange={setSpots} />
-            <LevelPicker label="Niveau recherché" value={level} onChange={setLevel} noneLabel="Tous niveaux" />
+            <LevelPicker format={data.format} label="Niveau recherché" value={level} onChange={setLevel} noneLabel="Tous niveaux" />
             <MessageInput value={message} onChange={setMessage} placeholder="Ex. : on cherche une joueuse, bonne ambiance" />
             <Button
               title={opening ? 'Enregistrer' : 'Publier la recherche'}

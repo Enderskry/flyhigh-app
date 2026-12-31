@@ -4,9 +4,9 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronDown } from 'lucide-react-native';
-import { LevelBars } from './LevelBadge';
-import { LEVELS, levelLabel } from '@/utils/levels';
-import { SkillLevel } from '@/types';
+import { LevelEmblem } from './LevelBadge';
+import { LEVELS, levelLabel, levelReference } from '@/utils/levels';
+import { SkillLevel, TournamentFormat } from '@/types';
 import { theme } from '@/styles/theme';
 
 interface Props {
@@ -16,9 +16,11 @@ interface Props {
   /** Propose aussi de ne pas choisir de niveau, sous ce nom. */
   noneLabel?: string;
   placeholder?: string;
+  /** En 2x2, ajoute les repères du beach. */
+  format?: TournamentFormat;
 }
 
-export default function LevelPicker({ label, value, onChange, noneLabel, placeholder }: Props) {
+export default function LevelPicker({ label, value, onChange, noneLabel, placeholder, format }: Props) {
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const choose = (level: SkillLevel | null) => { onChange(level); setOpen(false); };
@@ -33,7 +35,7 @@ export default function LevelPicker({ label, value, onChange, noneLabel, placeho
         accessibilityRole="button"
         accessibilityLabel={`${label} : ${shown}`}
       >
-        {value && <LevelBars level={value} />}
+        {value && <LevelEmblem level={value} size={28} />}
         <Text style={[styles.value, !value && styles.placeholder]}>{shown}</Text>
         <ChevronDown size={20} color={theme.colors.gray[600]} />
       </TouchableOpacity>
@@ -58,7 +60,8 @@ export default function LevelPicker({ label, value, onChange, noneLabel, placeho
                   selected={value === level.value}
                   title={level.label}
                   description={level.description}
-                  bars={<LevelBars level={level.value} />}
+                  reference={levelReference(level, format)}
+                  level={level.value}
                   onPress={() => choose(level.value)}
                 />
               ))}
@@ -70,8 +73,8 @@ export default function LevelPicker({ label, value, onChange, noneLabel, placeho
   );
 }
 
-function Option({ selected, title, description, bars, onPress }: {
-  selected: boolean; title: string; description?: string; bars?: React.ReactNode; onPress: () => void;
+function Option({ selected, title, description, reference, level, onPress }: {
+  selected: boolean; title: string; description?: string; reference?: string; level?: SkillLevel; onPress: () => void;
 }) {
   return (
     <TouchableOpacity
@@ -81,11 +84,12 @@ function Option({ selected, title, description, bars, onPress }: {
       accessibilityState={{ selected }}
       accessibilityLabel={title}
     >
-      <View style={styles.optionTitleRow}>
+      {level && <LevelEmblem level={level} size={44} />}
+      <View style={styles.optionText}>
         <Text style={styles.optionTitle}>{title}</Text>
-        {bars}
+        {!!reference && <Text style={styles.reference}>{reference}</Text>}
+        {!!description && <Text style={styles.description}>{description}</Text>}
       </View>
-      {!!description && <Text style={styles.description}>{description}</Text>}
     </TouchableOpacity>
   );
 }
@@ -128,14 +132,17 @@ const styles = StyleSheet.create({
   closeText: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: theme.colors.primaryDark },
   list: { padding: theme.spacing.md, gap: theme.spacing.sm },
   option: {
-    gap: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
     padding: theme.spacing.md,
     borderRadius: theme.borderRadius.sm,
     borderWidth: 1,
     borderColor: theme.colors.gray[200],
   },
   optionSelected: { borderColor: theme.colors.primary, backgroundColor: theme.colors.primary + '15' },
-  optionTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  optionText: { flex: 1, gap: 2 },
+  reference: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: theme.colors.gray[800] },
   optionTitle: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: theme.colors.gray[900] },
   description: { fontSize: theme.fontSize.sm, color: theme.colors.gray[700] },
 });

@@ -17,7 +17,7 @@ import { ArrowLeft, QrCode, X, Users, Trophy } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { teamsService } from '@/services/teams';
 import { Team } from '@/types';
-import { levelLabel } from '@/utils/levels';
+import LevelBadge from '@/components/team/LevelBadge';
 import { theme } from '@/styles/theme';
 import { SCREEN_NAMES } from '@/utils/constants';
 
@@ -216,11 +216,7 @@ export default function JoinTeamScreen({ navigation }: Props) {
                 </View>
                 <View style={styles.previewInfo}>
                   <Text style={styles.previewTeamName}>{preview.team.team_name}</Text>
-                  <View style={styles.previewBadge}>
-                    <Text style={styles.previewBadgeText}>
-                      {levelLabel(preview.team.team_level) || 'Non défini'}
-                    </Text>
-                  </View>
+                  <LevelBadge level={preview.team.team_level} />
                 </View>
               </View>
 
@@ -435,18 +431,6 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.lg,
     fontWeight: '700',
     color: theme.colors.gray[900],
-  },
-  previewBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: `${theme.colors.primary}15`,
-    borderRadius: 8,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 3,
-  },
-  previewBadgeText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: '600',
-    color: theme.colors.primary,
   },
   previewStats: {
     flexDirection: 'row',
