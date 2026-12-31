@@ -16,6 +16,7 @@ npm run web          # Start and target Web
 ```bash
 npm run typecheck    # TypeScript check (Edge Functions excluded, they run on Deno)
 npm test             # Unit tests in tests/ (node:test, in-memory fake Supabase; SQL functions run on PGlite)
+bash tests/android/run.sh <apk> <dossier>  # Android emulator scenario (Maestro + fake Supabase); CI: .github/workflows/android.yml
 ```
 
 CI (`.github/workflows/ci.yml`) runs both on every push and bundles the app for Android and Web.

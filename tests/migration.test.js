@@ -1,91 +1,17 @@
 // Joue la vraie migration et ses fonctions sur un Postgres embarqué, droits RLS compris.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { PGlite } = require('@electric-sql/pglite');
 const { loadService } = require('./helpers/loadService');
+const { MIGRATIONS, ROLES, SCHEMA } = require('./helpers/database');
 
 const { rankBracketTeams } = loadService('bracket.ts', null);
 const { matchesService } = loadService('matches.ts', null);
-const MIGRATION = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000001_sets_tableau_final.sql'), 'utf8');
-
-const PLANNING = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000002_planning.sql'), 'utf8');
-const NOTIFICATIONS = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000003_notifications.sql'), 'utf8');
-const REFEREE = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000004_arbitrage.sql'), 'utf8');
-
-const ONE_REFEREE = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000005_un_seul_arbitre.sql'), 'utf8');
-
-const TEAM_SEARCH = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20270101000001_recherche_equipe.sql'), 'utf8');
-
-const LEVELS = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20270102000001_niveaux.sql'), 'utf8');
-
-const RANKS = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20270103000001_rangs.sql'), 'utf8');
-
-const PUSH = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20270104000001_notifications_telephone.sql'), 'utf8');
 
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
 const CLUB_USER = uuid('c', 1);
 const OTHER_USER = uuid('c', 2);
-
-// Extrait du schéma de production : tables, contraintes et règles RLS concernées
-const ROLES = `
-create role anon; create role authenticated;
-create schema auth;
-create function auth.uid() returns uuid language sql stable as
-  $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
-grant usage on schema auth to authenticated;
-create schema net; create table net.sent (url text, body jsonb);
-create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language sql as
-  $$ insert into net.sent values (url, body); select 1::bigint $$;`;
-const SCHEMA = `
-reset role; drop schema public cascade; create schema public;
-grant usage on schema public to anon, authenticated;
-create table clubs (id uuid primary key, user_id uuid);
-create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open', format text default '4x4', tournament_date date default current_date + 30);
-create table teams (id uuid primary key default gen_random_uuid(), team_name text, captain_id uuid, team_level text);
-create table team_members (team_id uuid references teams, user_id uuid, is_active boolean default true, role text default 'player', unique (team_id, user_id));
-create table profiles (id uuid primary key, email text, first_name text, last_name text, skill_level text);
-create table notifications (id uuid primary key default gen_random_uuid(), user_id uuid not null, notification_type text not null,
-  title text not null, message text not null, is_read boolean default false, metadata jsonb default '{}', created_at timestamptz default now());
-create table registrations (tournament_id uuid references tournaments, team_id uuid references teams, final_rank int, payment_status text, is_confirmed boolean default true);
-create table pools (id uuid primary key default gen_random_uuid(), tournament_id uuid references tournaments, phase int);
-create table matches (
-  id uuid primary key default gen_random_uuid(), tournament_id uuid not null references tournaments,
-  pool_id uuid references pools, match_type text, match_number int, status text default 'scheduled',
-  score_format text default '21_sec', started_at timestamptz, finished_at timestamptz, scheduled_time timestamptz, court_number text,
-  constraint matches_match_type_check check (match_type in ('pool','round_16','quarter','semi','final','third_place')));
-create table match_teams (
-  id uuid primary key default gen_random_uuid(), match_id uuid not null references matches on delete cascade,
-  team_id uuid not null references teams, side text not null, score_set1 int, score_set2 int, score_set3 int,
-  final_score int default 0, is_winner boolean default false,
-  unique (match_id, side), unique (match_id, team_id));
-grant select, insert, update, delete on all tables in schema public to authenticated;
-alter table tournaments enable row level security;
-alter table matches enable row level security;
-alter table match_teams enable row level security;
-alter table notifications enable row level security;
-create policy r on notifications for select using (user_id = auth.uid());
-create policy u on notifications for update using (user_id = auth.uid());
-create policy r on tournaments for select using (true);
-create policy u on tournaments for update using (club_id in (select id from clubs where user_id = auth.uid()));
-create policy r on matches for select using (true);
-create policy w on matches for all using (tournament_id in (
-  select t.id from tournaments t join clubs c on c.id = t.club_id where c.user_id = auth.uid()));
-create policy r on match_teams for select using (true);
-create policy w on match_teams for all using (match_id in (
-  select m.id from matches m join tournaments t on t.id = m.tournament_id
-  join clubs c on c.id = t.club_id where c.user_id = auth.uid()));`;
 
 // Une seule base pour tous les tests (démarrage lent), remise à zéro à chaque fois
 const db = new PGlite();
@@ -94,24 +20,10 @@ const ready = db.exec(ROLES);
 async function setup(teamCount, bestOf = 1) {
   await ready;
   await db.exec(SCHEMA);
-  await db.exec(MIGRATION);
-  await db.exec(MIGRATION); // peut être relancée sans erreur
-  await db.exec(PLANNING);
-  await db.exec(PLANNING);
-  await db.exec(NOTIFICATIONS);
-  await db.exec(NOTIFICATIONS);
-  await db.exec(REFEREE);
-  await db.exec(REFEREE);
-  await db.exec(ONE_REFEREE);
-  await db.exec(ONE_REFEREE);
-  await db.exec(TEAM_SEARCH);
-  await db.exec(TEAM_SEARCH);
-  await db.exec(LEVELS);
-  await db.exec(LEVELS);
-  await db.exec(RANKS);
-  await db.exec(RANKS);
-  await db.exec(PUSH);
-  await db.exec(PUSH);
+  for (const migration of MIGRATIONS) {
+    await db.exec(migration);
+    await db.exec(migration); // peut être relancée sans erreur
+  }
   await db.exec('truncate net.sent');
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
   await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
