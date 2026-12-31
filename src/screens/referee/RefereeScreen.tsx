@@ -202,7 +202,7 @@ export default function RefereeScreen({ route, navigation }: any) {
 
   const half = (side: 0 | 1, position: 0 | 1) => {
     // À l'horizontal, le « − » se place du côté extérieur
-    const [outer, inner] = landscape && position === 1 ? ['right', 'left'] : ['left', 'right'];
+    const outer = landscape && position === 1 ? 'right' : 'left';
     return (
       <View
         key={side}
@@ -233,17 +233,13 @@ export default function RefereeScreen({ route, navigation }: any) {
         >
           <Minus size={32} color={theme.colors.white} />
         </TouchableOpacity>
-        {rules.bestOf === 3 && (
-          <Text style={[styles.setsWon, { [inner]: theme.spacing.md }]}>
-            {setsWon[side]} set{setsWon[side] > 1 ? 's' : ''}
-          </Text>
-        )}
       </View>
     );
   };
 
+  const [first, second]: [0 | 1, 0 | 1] = swapped ? [1, 0] : [0, 1];
   const setInfo = `${rules.bestOf === 3 ? `Set ${sets.length} · ` : ''}en ${getSetTarget(rules.format, sets.length - 1)} points`
-    + (done.length > 0 ? `  (${describeLive(done)})` : '');
+    + (done.length > 0 ? `  (${describeLive(done.map((set): SetScore => [set[first], set[second]]))})` : '');
   const status = offline ? (
     <View style={styles.offline}>
       <WifiOff size={16} color="#fde68a" />
@@ -265,8 +261,15 @@ export default function RefereeScreen({ route, navigation }: any) {
       </Text>
     </TouchableOpacity>
   );
+  const setsScore = rules.bestOf === 3 ? (
+    <Text
+      style={styles.setsWon}
+      accessibilityLabel={`Sets : ${names[first]} ${setsWon[first]}, ${names[second]} ${setsWon[second]}`}
+    >
+      {setsWon[first]}–{setsWon[second]}
+    </Text>
+  ) : null;
   const SwapIcon = landscape ? ArrowLeftRight : ArrowUpDown;
-  const [first, second]: [0 | 1, 0 | 1] = swapped ? [1, 0] : [0, 1];
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -292,12 +295,14 @@ export default function RefereeScreen({ route, navigation }: any) {
         {half(first, 0)}
         {!landscape && (
           <View style={styles.middle}>
+            {setsScore}
             <Text style={styles.middleText}>{setInfo}</Text>
             {status}
             {action}
           </View>
         )}
         {half(second, 1)}
+        {landscape && setsScore && <View style={styles.setsBadge} pointerEvents="none">{setsScore}</View>}
       </View>
 
       <Modal visible={confirming !== null} transparent animationType="fade"
@@ -382,12 +387,18 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.6)',
   },
+  // À cheval sur les deux carrés, en bas
+  setsBadge: { position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center' },
   setsWon: {
-    position: 'absolute',
-    bottom: theme.spacing.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs,
+    borderRadius: theme.borderRadius.md,
+    overflow: 'hidden',
+    backgroundColor: '#111827',
     color: theme.colors.white,
-    fontSize: theme.fontSize.xl,
+    fontSize: theme.fontSize.xxl,
     fontWeight: theme.fontWeight.bold,
+    fontVariant: ['tabular-nums'],
   },
   middle: { alignItems: 'center', justifyContent: 'center', gap: theme.spacing.xs, minHeight: 92, padding: theme.spacing.sm },
   middleText: { color: theme.colors.white, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold },
