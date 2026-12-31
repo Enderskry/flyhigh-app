@@ -1,85 +1,17 @@
 // Joue la vraie migration et ses fonctions sur un Postgres embarqué, droits RLS compris.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { PGlite } = require('@electric-sql/pglite');
 const { loadService } = require('./helpers/loadService');
+const { MIGRATIONS, ROLES, SCHEMA } = require('./helpers/database');
 
 const { rankBracketTeams } = loadService('bracket.ts', null);
 const { matchesService } = loadService('matches.ts', null);
-const MIGRATION = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000001_sets_tableau_final.sql'), 'utf8');
-
-const PLANNING = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000002_planning.sql'), 'utf8');
-const NOTIFICATIONS = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000003_notifications.sql'), 'utf8');
-const REFEREE = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000004_arbitrage.sql'), 'utf8');
-
-const ONE_REFEREE = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20261231000005_un_seul_arbitre.sql'), 'utf8');
-
-const TEAM_SEARCH = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20270101000001_recherche_equipe.sql'), 'utf8');
-
-const LEVELS = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20270102000001_niveaux.sql'), 'utf8');
-
-const RANKS = fs.readFileSync(
-  path.join(__dirname, '../supabase/migrations/20270103000001_rangs.sql'), 'utf8');
 
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
 const CLUB_USER = uuid('c', 1);
 const OTHER_USER = uuid('c', 2);
-
-// Extrait du schéma de production : tables, contraintes et règles RLS concernées
-const ROLES = `
-create role anon; create role authenticated;
-create schema auth;
-create function auth.uid() returns uuid language sql stable as
-  $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
-grant usage on schema auth to authenticated;`;
-const SCHEMA = `
-reset role; drop schema public cascade; create schema public;
-grant usage on schema public to anon, authenticated;
-create table clubs (id uuid primary key, user_id uuid);
-create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open', format text default '4x4', tournament_date date default current_date + 30);
-create table teams (id uuid primary key default gen_random_uuid(), team_name text, captain_id uuid, team_level text);
-create table team_members (team_id uuid references teams, user_id uuid, is_active boolean default true, role text default 'player', unique (team_id, user_id));
-create table profiles (id uuid primary key, email text, first_name text, last_name text, skill_level text);
-create table notifications (id uuid primary key default gen_random_uuid(), user_id uuid not null, notification_type text not null,
-  title text not null, message text not null, is_read boolean default false, metadata jsonb default '{}', created_at timestamptz default now());
-create table registrations (tournament_id uuid references tournaments, team_id uuid references teams, final_rank int, payment_status text, is_confirmed boolean default true);
-create table pools (id uuid primary key default gen_random_uuid(), tournament_id uuid references tournaments, phase int);
-create table matches (
-  id uuid primary key default gen_random_uuid(), tournament_id uuid not null references tournaments,
-  pool_id uuid references pools, match_type text, match_number int, status text default 'scheduled',
-  score_format text default '21_sec', started_at timestamptz, finished_at timestamptz, scheduled_time timestamptz, court_number text,
-  constraint matches_match_type_check check (match_type in ('pool','round_16','quarter','semi','final','third_place')));
-create table match_teams (
-  id uuid primary key default gen_random_uuid(), match_id uuid not null references matches on delete cascade,
-  team_id uuid not null references teams, side text not null, score_set1 int, score_set2 int, score_set3 int,
-  final_score int default 0, is_winner boolean default false,
-  unique (match_id, side), unique (match_id, team_id));
-grant select, insert, update, delete on all tables in schema public to authenticated;
-alter table tournaments enable row level security;
-alter table matches enable row level security;
-alter table match_teams enable row level security;
-alter table notifications enable row level security;
-create policy r on notifications for select using (user_id = auth.uid());
-create policy u on notifications for update using (user_id = auth.uid());
-create policy r on tournaments for select using (true);
-create policy u on tournaments for update using (club_id in (select id from clubs where user_id = auth.uid()));
-create policy r on matches for select using (true);
-create policy w on matches for all using (tournament_id in (
-  select t.id from tournaments t join clubs c on c.id = t.club_id where c.user_id = auth.uid()));
-create policy r on match_teams for select using (true);
-create policy w on match_teams for all using (match_id in (
-  select m.id from matches m join tournaments t on t.id = m.tournament_id
-  join clubs c on c.id = t.club_id where c.user_id = auth.uid()));`;
 
 // Une seule base pour tous les tests (démarrage lent), remise à zéro à chaque fois
 const db = new PGlite();
@@ -88,22 +20,11 @@ const ready = db.exec(ROLES);
 async function setup(teamCount, bestOf = 1) {
   await ready;
   await db.exec(SCHEMA);
-  await db.exec(MIGRATION);
-  await db.exec(MIGRATION); // peut être relancée sans erreur
-  await db.exec(PLANNING);
-  await db.exec(PLANNING);
-  await db.exec(NOTIFICATIONS);
-  await db.exec(NOTIFICATIONS);
-  await db.exec(REFEREE);
-  await db.exec(REFEREE);
-  await db.exec(ONE_REFEREE);
-  await db.exec(ONE_REFEREE);
-  await db.exec(TEAM_SEARCH);
-  await db.exec(TEAM_SEARCH);
-  await db.exec(LEVELS);
-  await db.exec(LEVELS);
-  await db.exec(RANKS);
-  await db.exec(RANKS);
+  for (const migration of MIGRATIONS) {
+    await db.exec(migration);
+    await db.exec(migration); // peut être relancée sans erreur
+  }
+  await db.exec('truncate net.sent');
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
   await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
   const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
@@ -586,4 +507,71 @@ test('niveaux : un par format, et seuls les niveaux proches sont prévenus', asy
   const ids = (await c.admin('select id from player_searches')).map((x) => x.id);
   const [{ id }] = await c.by(CLUB_USER, 'select group_players($1, $2, $3) id', [T, 'Les Solos', ids]);
   assert.deepEqual(await c.admin('select team_level from teams where id = $1', [id]), [{ team_level: 'casual' }], 'niveau du milieu');
+});
+
+const TOKEN = (n) => `ExponentPushToken[${n}]`;
+
+test('téléphone : chaque notification part vers les téléphones du destinataire', async () => {
+  const c = await setupSearch();
+  const register = (user, token) => c.by(user, 'select register_push_token($1)', [token]);
+  await register(c.ana, TOKEN('ana1'));
+  await register(c.ana, TOKEN('ana2'));
+  await register(c.bob, TOKEN('partage'));
+  await register(c.lea, TOKEN('partage')); // téléphone prêté : il suit le dernier compte
+  await assert.rejects(register(c.tom, 'https://pirate.example'), /push_tokens_token_check/);
+  await assert.rejects(c.by(c.tom, 'select * from push_tokens'), /permission denied/);
+  await assert.rejects(c.by(c.tom, 'select remind_matches()'), /permission denied/);
+
+  await c.open(c.ana, c.teams[0], 1);
+  await c.search(c.lea);
+  const sent = async () => (await c.admin('select body from net.sent')).flatMap((x) => x.body);
+  let messages = await sent();
+  assert.deepEqual(messages.map((m) => m.to).sort(), [TOKEN('ana1'), TOKEN('ana2')]);
+  assert.equal(messages[0].title, 'Léa cherche une équipe');
+  assert.deepEqual(messages[0].data, { type: 'team_search', tournament_id: T, team_id: null });
+
+  await c.by(c.tom, 'select unregister_push_token($1)', [TOKEN('ana1')]);
+  await c.by(c.ana, 'select unregister_push_token($1)', [TOKEN('ana2')]);
+  assert.deepEqual((await c.admin('select token from push_tokens order by 1')).map((x) => x.token), [TOKEN('ana1'), TOKEN('partage')],
+    'on ne retire que ses téléphones');
+
+  // Service d'envoi en panne : la demande est quand même enregistrée
+  await c.admin('alter table net.sent rename to en_panne');
+  try {
+    await c.ask(c.lea, c.teams[0]);
+    assert.equal((await c.admin('select * from join_requests')).length, 1);
+  } finally {
+    await c.admin('alter table net.en_panne rename to sent');
+  }
+});
+
+test('téléphone : un rappel 15 minutes avant, une seule fois, relancé si l\'horaire change', async () => {
+  const c = await setupSearch();
+  const [m] = await c.admin(`insert into matches (tournament_id, match_type, court_number, scheduled_time, referee_team_id)
+    values ($1, 'pool', '2', now() + interval '20 minutes', $2) returning id`, [T, c.teams[1]]);
+  await c.admin(`insert into match_teams (match_id, team_id, side) values ($1, $2, 'team_a'), ($1, $3, 'team_b')`, [m.id, c.teams[0], c.teams[2]]);
+  const remind = () => c.admin('select remind_matches()');
+  const move = (minutes) => c.admin(`update matches set scheduled_time = now() + make_interval(mins => $1) where id = $2`, [minutes, m.id]);
+  await remind();
+  assert.deepEqual(await c.news(c.ana), [], 'trop tôt');
+
+  await move(12);
+  await remind();
+  await remind();
+  const [{ h }] = await c.admin(`select to_char(scheduled_time at time zone 'Europe/Paris', 'HH24"h"MI') h from matches where id = $1`, [m.id]);
+  assert.deepEqual(await c.news(c.ana), [`Tu joues à ${h} · terrain 2`]);
+  assert.deepEqual(await c.news(c.bob), [`Tu arbitres à ${h} · terrain 2`]);
+
+  await c.admin('update notifications set is_read = true');
+  await move(40);
+  await remind();
+  assert.equal((await c.news(c.ana)).length, 1);
+  await move(14);
+  await remind();
+  assert.equal((await c.news(c.ana)).length, 2, 'match décalé : nouveau rappel');
+
+  await move(10);
+  await c.admin(`update tournaments set status = 'cancelled'`);
+  await remind();
+  assert.equal((await c.news(c.ana)).length, 2, 'tournoi annulé : rien');
 });

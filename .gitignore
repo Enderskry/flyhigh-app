@@ -48,6 +48,9 @@ yarn-error.*
 
 .env
 
+# Clé privée Firebase : ne va que sur Expo
+*firebase-adminsdk*.json
+
 # Réglages et sessions locales des outils IA
 .claude/settings.local.json
 .superpowers/

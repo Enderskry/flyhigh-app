@@ -1,0 +1,65 @@
+# Scénario Maestro : une joueuse se connecte, arbitre un match entier et envoie le score.
+appId: com.enderskry.flyhigh
+---
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: deny
+- extendedWaitUntil:
+    visible: "Se connecter"
+    timeout: 60000
+- tapOn: "votre@email.com"
+- inputText: "lea@example.com"
+- tapOn: "••••••••"
+- inputText: "motdepasse"
+- hideKeyboard
+- tapOn: "Se connecter"
+- extendedWaitUntil:
+    notVisible: "Se connecter"
+    timeout: 30000
+# Demande d'autorisation des notifications, selon la version d'Android
+- tapOn:
+    text: "Don.t allow"
+    optional: true
+- takeScreenshot: captures/1-accueil
+
+- openLink: "flyhigh://tournament/a0000000-0000-4000-8000-000000000001"
+- extendedWaitUntil:
+    visible: "Voir mes matchs"
+    timeout: 20000
+- tapOn: "Voir mes matchs"
+- scrollUntilVisible:
+    element: "Commencer à arbitrer"
+- takeScreenshot: captures/2-matchs
+- tapOn: "Commencer à arbitrer"
+
+# L'écran qui plantait
+- extendedWaitUntil:
+    visible: "Ajouter un point à Block Party, 0 points"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: captures/3-arbitrage
+- repeat:
+    times: 3
+    commands:
+      - tapOn: "Ajouter un point à Ace Ventura.*"
+- tapOn: "Retirer un point à Ace Ventura"
+- assertVisible: "Ajouter un point à Ace Ventura, 2 points"
+- repeat:
+    while:
+      notVisible: "Terminer le match"
+    commands:
+      - tapOn: "Ajouter un point à Block Party.*"
+- takeScreenshot: captures/4-fin
+- tapOn: "Changer de côté"
+- takeScreenshot: captures/5-cotes
+- tapOn: "Terminer le match"
+- assertVisible: "Victoire de Block Party"
+- takeScreenshot: captures/6-confirmation
+- tapOn: "Envoyer le score"
+- extendedWaitUntil:
+    notVisible: "Changer de côté"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: captures/7-retour
+- assertNotVisible: "Commencer à arbitrer"

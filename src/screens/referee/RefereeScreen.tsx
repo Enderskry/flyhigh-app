@@ -194,8 +194,9 @@ export default function RefereeScreen({ route, navigation }: any) {
   const endsMatch = wouldEndMatch(sets, rules);
   const tied = current[0] === current[1];
   const canReopen = reopenPreviousSet(sets) !== sets;
-  // Le plus grand possible au centre du carré, sans toucher le nom ni le « − »
-  const digitSize = Math.max(0, Math.min(box.width * 0.74, (box.height / 2 - MINUS_SPACE) / 0.37));
+  // Le plus grand possible au centre du carré, sans toucher le nom ni le « − ».
+  // Jamais 0, même avant la mesure du carré : Android fait planter l'appli.
+  const digitSize = Math.max(1, Math.min(box.width * 0.74, (box.height / 2 - MINUS_SPACE) / 0.37));
 
   const goNext = () => (endsMatch ? setConfirming('match') : update(startNextSet(sets)));
   const winner = names[evaluateMatch(sets, rules.bestOf, rules.format).winner === 'team_b' ? 1 : 0];

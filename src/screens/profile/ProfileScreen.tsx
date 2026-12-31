@@ -10,6 +10,7 @@ import { LogOut, Edit2, ChevronRight, Trophy } from 'lucide-react-native';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { authService } from '@/services/auth';
+import { unregisterPush } from '@/services/push';
 import { profileService } from '@/services/profileService';
 import { supabase } from '@/services/supabase';
 import { LevelEmblem } from '@/components/team/LevelBadge';
@@ -67,6 +68,7 @@ export default function ProfileScreen({ navigation }: any) {
 
   const handleLogout = async () => {
     try {
+      await unregisterPush().catch((error) => console.error('Erreur notifications du téléphone :', error));
       await authService.signOut();
     } catch (error: any) {
       Alert.alert('Erreur', error.message);

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "730399959039",
+    "project_id": "flyhigh-13c28",
+    "storage_bucket": "flyhigh-13c28.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:730399959039:android:8b6856531650b743d529ca",
+        "android_client_info": {
+          "package_name": "com.enderskry.flyhigh"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCq_Zzq21rPAru2FzH45NHCnGgp3_FxdXA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
