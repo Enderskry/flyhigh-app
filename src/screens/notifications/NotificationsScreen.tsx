@@ -3,7 +3,7 @@ import React, { useCallback } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { AlarmClock, ArrowLeft, Bell, CalendarClock, Swords, Trophy, UserPlus } from 'lucide-react-native';
+import { AlarmClock, ArrowLeft, Bell, CalendarClock, ClipboardCheck, Swords, Trophy, UserMinus, UserPlus, Users } from 'lucide-react-native';
 import { formatDistanceToNow } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
@@ -20,10 +20,15 @@ const ICONS: Partial<Record<NotificationType, typeof Bell>> = {
   result: Trophy,
   team_search: UserPlus,
   match_soon: AlarmClock,
+  registration: UserPlus,
+  tournament_full: Users,
+  withdrawal: UserMinus,
+  referee_score: ClipboardCheck,
 };
 
 export default function NotificationsScreen({ navigation }: any) {
   const userId = useAuthStore((state) => state.user?.id);
+  const isClub = useAuthStore((state) => state.user?.user_metadata?.user_type === 'club');
   const { notifications, loading, fetch, markAllRead } = useNotificationsStore();
 
   const load = useCallback(async () => {
@@ -78,7 +83,11 @@ export default function NotificationsScreen({ navigation }: any) {
             <View style={styles.empty}>
               <Bell size={40} color={theme.colors.gray[400]} />
               <Text style={styles.emptyTitle}>Rien de nouveau</Text>
-              <Text style={styles.emptyText}>Tu seras prévenu ici pour tes horaires, tes adversaires et tes résultats.</Text>
+              <Text style={styles.emptyText}>
+                {isClub
+                  ? 'Tu seras prévenu ici des inscriptions à tes tournois et des scores envoyés par les arbitres.'
+                  : 'Tu seras prévenu ici pour tes horaires, tes adversaires et tes résultats.'}
+              </Text>
             </View>
           )}
       />

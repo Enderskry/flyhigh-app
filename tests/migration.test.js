@@ -575,3 +575,108 @@ test('téléphone : un rappel 15 minutes avant, une seule fois, relancé si l\'h
   await remind();
   assert.equal((await c.news(c.ana)).length, 2, 'tournoi annulé : rien');
 });
+
+// Tournoi à 5 places, dont 3 déjà prises. Un autre club ne doit jamais rien recevoir.
+async function setupClub() {
+  const c = await setupSearch();
+  await c.admin('insert into clubs values ($1, $2)', [uuid('b', 2), OTHER_USER]);
+  await c.admin('update tournaments set max_teams = 5');
+  await c.admin('delete from notifications');
+  const team = async (name, captain) =>
+    (await c.admin('insert into teams (team_name, captain_id) values ($1, $2) returning id', [name, captain]))[0].id;
+  return {
+    ...c, team,
+    register: (user, id) => c.by(user, 'insert into registrations (tournament_id, team_id) values ($1, $2)', [T, id]),
+    withdraw: (user, id) => c.by(user, 'delete from registrations where team_id = $1', [id]),
+    all: () => c.admin('select user_id, notification_type as type, title, message from notifications order by created_at'),
+  };
+}
+
+test('club : inscription, tournoi complet et désinscription', async () => {
+  const c = await setupClub();
+  await c.by(CLUB_USER, 'select register_push_token($1)', [TOKEN('club')]);
+  const [spike, dig] = [await c.team('Spike', c.lea), await c.team(`  Les\n${'x'.repeat(200)}`, c.tom)];
+  const long = `Les ${'x'.repeat(35)}…`;
+  const registered = { user_id: CLUB_USER, type: 'registration', title: 'Nouvelle équipe : Spike', message: 'Open · 4/5 équipes' };
+  const full = { user_id: CLUB_USER, type: 'tournament_full', title: 'Tournoi complet', message: `Dernière inscrite : ${long}\nOpen · 5/5 équipes` };
+
+  await c.register(c.lea, spike);
+  assert.deepEqual(await c.all(), [registered]);
+  await c.register(c.tom, dig);
+  assert.deepEqual(await c.all(), [registered, full], 'une seule notification pour la dernière place');
+  const sent = (await c.admin('select body from net.sent')).flatMap((x) => x.body);
+  assert.deepEqual(sent.map((m) => [m.to, m.data]), ['registration', 'tournament_full']
+    .map((type) => [TOKEN('club'), { type, tournament_id: T, team_id: null }]));
+
+  // La désinscription remplace l'inscription non lue de cette équipe, pas celle des autres
+  await c.withdraw(c.lea, spike);
+  assert.deepEqual(await c.all(), [full,
+    { user_id: CLUB_USER, type: 'withdrawal', title: 'Désinscription : Spike', message: 'Open · 4/5 équipes' }]);
+});
+
+test('club : équipe ou tournoi supprimé, et rien pour ses propres actions', async () => {
+  const c = await setupClub();
+  await c.admin(`alter table registrations drop constraint registrations_team_id_fkey,
+    drop constraint registrations_tournament_id_fkey,
+    add foreign key (team_id) references teams on delete cascade,
+    add foreign key (tournament_id) references tournaments on delete cascade`);
+  const spike = await c.team('Spike', c.lea);
+  await c.register(CLUB_USER, spike);
+  await c.withdraw(CLUB_USER, spike);
+  assert.deepEqual(await c.all(), []);
+
+  await c.register(c.lea, spike);
+  await c.by(c.lea, 'delete from teams where id = $1', [spike]);
+  assert.deepEqual((await c.all()).map((n) => n.title), ['Désinscription : Une équipe']);
+
+  await c.admin('delete from notifications');
+  await c.admin('delete from matches');
+  await c.admin('delete from tournaments');
+  assert.deepEqual(await c.all(), []);
+});
+
+test('club : prévenu du score envoyé par l\'arbitre, pas du sien', async () => {
+  const c = await setupClub();
+  await c.admin(`update teams set team_name = 'Libero', captain_id = $2 where id = $1`, [c.teams[2], c.lea]);
+  await c.admin(`update tournaments set schedule_settings = '{"referee_scoring": true}'`);
+  await c.admin('update matches set referee_team_id = $1', [c.teams[2]]);
+  await c.admin('delete from notifications');
+  const send = (user, sets) => c.by(user, 'select referee_save_score($1, $2)', [c.poolMatch, JSON.stringify(sets)]);
+  const correct = async (sets) => { await c.as(CLUB_USER); await c.save(c.poolMatch, sets); };
+
+  await correct([[21, 10]]);
+  await correct([]);
+  await assert.rejects(send(c.tom, [[21, 15]]), /n'arbitre pas/);
+  assert.deepEqual(await c.all(), []);
+
+  await send(c.lea, [[21, 15]]);
+  assert.deepEqual(await c.all(), [{ user_id: CLUB_USER, type: 'referee_score',
+    title: 'Smash 21-15 Block', message: 'Arbitré par Libero · Open' }]);
+
+  // Score effacé par le club puis renvoyé : le nouveau remplace l'ancien
+  await correct([]);
+  await c.admin('update matches set best_of = 3');
+  await send(c.lea, [[21, 15], [18, 21], [12, 15]]);
+  assert.deepEqual(await c.all(), [{ user_id: CLUB_USER, type: 'referee_score',
+    title: 'Smash 1-2 Block', message: 'Sets : 21-15, 18-21, 12-15\nArbitré par Libero · Open' }]);
+});
+
+test('club : personne ne crée de notification, et une panne ne bloque rien', async () => {
+  const c = await setupClub();
+  for (const call of [`notify_club('${T}', 'registration', 'x', 'x', 'x')`, `notify_referee_score('${c.poolMatch}')`,
+    'notify_registration()', `short_text('x', 1)`]) {
+    await assert.rejects(c.by(c.lea, `select ${call}`), /permission denied/);
+  }
+  const spike = await c.team('Spike', c.lea);
+  await c.admin(`update tournaments set schedule_settings = '{"referee_scoring": true}'`);
+  await c.admin('update matches set referee_team_id = $1', [spike]);
+  await c.admin('delete from notifications');
+  await c.admin(`alter table notifications add constraint en_panne check (false)`);
+  await c.register(c.lea, spike);
+  await c.by(c.lea, 'select referee_save_score($1, $2)', [c.poolMatch, '[[21, 15]]']);
+  assert.equal((await c.admin('select * from registrations where team_id = $1', [spike])).length, 1);
+  assert.deepEqual(await c.admin('select status from matches'), [{ status: 'finished' }]);
+  await c.withdraw(c.lea, spike);
+  assert.equal((await c.admin('select * from registrations where team_id = $1', [spike])).length, 0);
+  assert.deepEqual(await c.all(), []);
+});

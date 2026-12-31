@@ -164,9 +164,8 @@ export function AppNavigation() {
   useEffect(() => {
     if (!ready) return;
     latestOpenPending.current();
-    // Seuls les joueurs reçoivent des notifications pour l'instant
-    if (!isClub) registerPush().catch((error) => console.error('Erreur notifications du téléphone :', error));
-  }, [ready, isClub, user?.id]);
+    registerPush().catch((error) => console.error('Erreur notifications du téléphone :', error));
+  }, [ready, user?.id]);
 
   if (loading) {
     return (

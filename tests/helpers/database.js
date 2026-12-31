@@ -22,7 +22,7 @@ const SCHEMA = `
 reset role; drop schema public cascade; create schema public;
 grant usage on schema public to anon, authenticated;
 create table clubs (id uuid primary key, user_id uuid);
-create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open', format text default '4x4', tournament_date date default current_date + 30);
+create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open', format text default '4x4', tournament_date date default current_date + 30, max_teams int default 16);
 create table teams (id uuid primary key default gen_random_uuid(), team_name text, captain_id uuid, team_level text);
 create table team_members (team_id uuid references teams, user_id uuid, is_active boolean default true, role text default 'player', unique (team_id, user_id));
 create table profiles (id uuid primary key, email text, first_name text, last_name text, skill_level text);

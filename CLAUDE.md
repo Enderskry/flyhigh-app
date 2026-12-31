@@ -65,7 +65,7 @@ Team search is always tied to a tournament (`teamSearch.ts`). Writes go through 
 
 Levels: one seven-step scale (Bronze to Élite, with federation landmarks) for players, teams and listings (`src/utils/levels.ts`, same order as `level_rank()` in the DB). Players have one level per format in `profiles.format_levels`; `skill_level` is the legacy fallback.
 
-Notifications are created only by the DB (`notify_*` functions), never by the app: `notifications` has no insert policy. Every inserted row is also pushed to the phones in `push_tokens` through Expo (`send_push` trigger, pg_net). `remind_matches` runs every minute (pg_cron) and warns players and referees 15 minutes before a match. The app only registers its token (`src/services/push.ts`, no-op on web).
+Notifications are created only by the DB (`notify_*` functions), never by the app: `notifications` has no insert policy. Every inserted row is also pushed to the phones in `push_tokens` through Expo (`send_push` trigger, pg_net). `remind_matches` runs every minute (pg_cron) and warns players and referees 15 minutes before a match. Clubs are notified of registrations, withdrawals and scores sent by referees (`notify_club`), never of their own actions. The app only registers its token (`src/services/push.ts`, no-op on web).
 
 Matches queries require explicit FK joins because there are multiple foreign keys between tables — always specify the relation name in Supabase `select()` calls to avoid ambiguity errors.
 

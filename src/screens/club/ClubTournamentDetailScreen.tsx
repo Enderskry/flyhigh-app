@@ -42,7 +42,8 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
     useFocusEffect(
         useCallback(() => {
             loadTournamentDetails();
-        }, [])
+            // Une notification touchée sur cet écran change seulement ses paramètres : il faut recharger
+        }, [route.params])
     );
 
     const loadTournamentDetails = async () => {

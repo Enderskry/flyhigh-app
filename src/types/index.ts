@@ -301,7 +301,11 @@ export type NotificationType =
   | 'schedule'
   | 'next_match'
   | 'team_search'
-  | 'match_soon';
+  | 'match_soon'
+  | 'registration'
+  | 'tournament_full'
+  | 'withdrawal'
+  | 'referee_score';
 
 export interface Notification {
   id: string;
