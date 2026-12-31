@@ -1,8 +1,8 @@
 // src/styles/theme.ts
 export const theme = {
   colors: {
-    primary: '#667eea',
-    primaryDark: '#764ba2',
+    primary: '#3D3BDB',
+    primaryDark: '#2B2A9E',
     secondary: '#4caf50',
     tertiary: '#ff9800',
     background: '#f5f5f5',

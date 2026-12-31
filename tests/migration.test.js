@@ -430,6 +430,7 @@ test('recherche : invitation, refus, départ et places restantes', async () => {
   assert.ok((await c.news(c.ana)).includes('Léa a quitté Smash'));
   await c.search(c.lea); // peut chercher à nouveau
 
+  await c.admin('delete from matches');
   await c.admin('delete from registrations where team_id = $1', [c.teams[0]]);
   assert.equal((await c.admin('select * from team_openings where team_id = $1', [c.teams[0]])).length, 0);
 });
@@ -608,6 +609,7 @@ test('club : inscription, tournoi complet et désinscription', async () => {
   assert.deepEqual(sent.map((m) => [m.to, m.data]), ['registration', 'tournament_full']
     .map((type) => [TOKEN('club'), { type, tournament_id: T, team_id: null }]));
 
+  await c.admin('delete from matches');
   // La désinscription remplace l'inscription non lue de cette équipe, pas celle des autres
   await c.withdraw(c.lea, spike);
   assert.deepEqual(await c.all(), [full,
@@ -620,6 +622,7 @@ test('club : équipe ou tournoi supprimé, et rien pour ses propres actions', as
     drop constraint registrations_tournament_id_fkey,
     add foreign key (team_id) references teams on delete cascade,
     add foreign key (tournament_id) references tournaments on delete cascade`);
+  await c.admin('delete from matches');
   const spike = await c.team('Spike', c.lea);
   await c.register(CLUB_USER, spike);
   await c.withdraw(CLUB_USER, spike);
@@ -630,7 +633,6 @@ test('club : équipe ou tournoi supprimé, et rien pour ses propres actions', as
   assert.deepEqual((await c.all()).map((n) => n.title), ['Désinscription : Une équipe']);
 
   await c.admin('delete from notifications');
-  await c.admin('delete from matches');
   await c.admin('delete from tournaments');
   assert.deepEqual(await c.all(), []);
 });
@@ -676,7 +678,30 @@ test('club : personne ne crée de notification, et une panne ne bloque rien', as
   await c.by(c.lea, 'select referee_save_score($1, $2)', [c.poolMatch, '[[21, 15]]']);
   assert.equal((await c.admin('select * from registrations where team_id = $1', [spike])).length, 1);
   assert.deepEqual(await c.admin('select status from matches'), [{ status: 'finished' }]);
+  await c.admin('delete from matches');
   await c.withdraw(c.lea, spike);
   assert.equal((await c.admin('select * from registrations where team_id = $1', [spike])).length, 0);
   assert.deepEqual(await c.all(), []);
+});
+
+test('désinscription : libère la place, mais refusée dès que les poules sont faites', async () => {
+  const c = await setupClub();
+  const spike = await c.team('Spike', c.lea);
+  await c.register(c.lea, spike);
+  const registered = async () => (await c.admin('select * from registrations where team_id = $1', [spike])).length;
+
+  await assert.rejects(c.withdraw(c.lea, spike), /poules sont déjà faites/, 'matchs créés');
+  await c.admin('delete from matches');
+  await c.admin('insert into pools (tournament_id, phase) values ($1, 1)', [T]);
+  await assert.rejects(c.withdraw(c.lea, spike), /poules sont déjà faites/, 'poules créées');
+  await c.admin('delete from pools');
+  for (const change of [`status = 'ongoing'`, `status = 'finished'`, `status = 'full', tournament_date = current_date - 1`]) {
+    await c.admin(`update tournaments set ${change}`);
+    await assert.rejects(c.withdraw(c.lea, spike), /commencé ou est terminé/, change);
+  }
+  assert.equal(await registered(), 1);
+
+  await c.admin('update tournaments set tournament_date = current_date');
+  await c.withdraw(c.lea, spike);
+  assert.equal(await registered(), 0);
 });

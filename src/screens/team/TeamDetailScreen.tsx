@@ -19,6 +19,7 @@ import {
   MapPin,
   Trophy,
 } from 'lucide-react-native';
+import { format } from 'date-fns';
 import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 import Toast from 'react-native-toast-message';
@@ -26,6 +27,7 @@ import { supabase } from '@/services/supabase';
 import { matchesService } from '@/services/matches';
 import { getMatchLabel } from '@/services/bracket';
 import { teamsService } from '@/services/teams';
+import { registrationsService } from '@/services/tournaments';
 import { Team, Registration, Tournament, Match } from '@/types';
 import LevelBadge from '@/components/team/LevelBadge';
 import { theme } from '@/styles/theme';
@@ -53,6 +55,8 @@ export default function TeamDetailScreen({ route, navigation }: any) {
   const [appMembers, setAppMembers] = useState<any[]>([]);
   const [poolName, setPoolName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [confirming, setConfirming] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const loadPoolName = useCallback(async () => {
     if (!tournamentId) return;
@@ -197,6 +201,20 @@ if (matchesSub) supabase.removeChannel(matchesSub);
     }
   };
 
+  const handleWithdraw = async () => {
+    if (withdrawing) return;
+    setWithdrawing(true);
+    try {
+      await registrationsService.cancelRegistration(tournamentId, teamId);
+      Toast.show({ type: 'success', text1: 'Équipe désinscrite', position: 'bottom' });
+      navigation.goBack();
+    } catch (error: any) {
+      Toast.show({ type: 'error', text1: error.message, position: 'bottom' });
+      setWithdrawing(false);
+      setConfirming(false);
+    }
+  };
+
   const getMatchStatusLabel = (status: string) => {
     switch (status) {
       case 'scheduled': return 'À venir';
@@ -232,6 +250,11 @@ if (matchesSub) supabase.removeChannel(matchesSub);
       </SafeAreaView>
     );
   }
+
+  // La base vérifie les mêmes conditions (check_withdrawal)
+  const canWithdraw = tournament && currentUserId === team.captain_id && !poolName && matches.length === 0
+    && ['open', 'full'].includes(tournament.status)
+    && tournament.tournament_date.slice(0, 10) >= format(new Date(), 'yyyy-MM-dd');
 
   return (
     <SafeAreaView style={commonStyles.container}>
@@ -413,9 +436,39 @@ if (matchesSub) supabase.removeChannel(matchesSub);
               })
             ) : (
               <View style={styles.emptyCard}>
-                <Text style={styles.emptyEmoji}>🎾</Text>
+                <Text style={styles.emptyEmoji}>🏐</Text>
                 <Text style={styles.emptyText}>Aucun match programmé</Text>
               </View>
+            )}
+          </View>
+        )}
+
+        {canWithdraw && (
+          <View style={styles.section}>
+            {confirming ? (
+              <View style={styles.withdrawCard}>
+                <Text style={styles.withdrawTitle}>Désinscrire {team.team_name} ?</Text>
+                <Text style={styles.withdrawText}>
+                  La place de l'équipe sera libérée et le club sera prévenu.
+                  {tournament.price > 0 && ' Si tu as déjà payé, vois le remboursement avec le club.'}
+                </Text>
+                <View style={styles.withdrawActions}>
+                  <TouchableOpacity style={styles.withdrawBtn} onPress={() => setConfirming(false)} disabled={withdrawing}>
+                    <Text style={styles.withdrawCancel}>Annuler</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.withdrawBtn, styles.withdrawConfirm, withdrawing && { opacity: 0.5 }]}
+                    onPress={handleWithdraw}
+                    disabled={withdrawing}
+                  >
+                    <Text style={styles.withdrawConfirmText}>Désinscrire</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <TouchableOpacity style={styles.withdrawBtn} onPress={() => setConfirming(true)}>
+                <Text style={styles.withdrawLink}>Désinscrire l'équipe du tournoi</Text>
+              </TouchableOpacity>
             )}
           </View>
         )}
@@ -427,6 +480,15 @@ if (matchesSub) supabase.removeChannel(matchesSub);
 }
 
 const styles = StyleSheet.create({
+  withdrawCard: { backgroundColor: theme.colors.white, borderWidth: 1, borderColor: theme.colors.gray[200], borderRadius: theme.borderRadius.md, padding: theme.spacing.md, gap: theme.spacing.sm },
+  withdrawTitle: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: theme.colors.gray[900] },
+  withdrawText: { fontSize: theme.fontSize.sm, color: theme.colors.gray[600], lineHeight: 20 },
+  withdrawActions: { flexDirection: 'row', gap: theme.spacing.sm },
+  withdrawBtn: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: theme.borderRadius.sm },
+  withdrawCancel: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: theme.colors.gray[700] },
+  withdrawConfirm: { backgroundColor: theme.colors.error },
+  withdrawConfirmText: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: theme.colors.white },
+  withdrawLink: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold, color: theme.colors.error },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
