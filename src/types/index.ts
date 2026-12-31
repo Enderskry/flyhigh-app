@@ -61,6 +61,7 @@ export interface Tournament {
   status: TournamentStatus;
   payment_method: PaymentMethod; 
   registration_deadline: string;
+  schedule_settings?: ScheduleSettings | null;
   created_at: string;
   updated_at: string;
 
@@ -188,8 +189,25 @@ export interface Match {
   bracket: BracketName | null;
   bracket_position: number | null;
 
+  /** Équipe qui arbitre (vide si le club s'en charge) */
+  referee_team_id?: string | null;
+
   // Relations
   match_teams?: MatchTeam[];
+}
+
+/** Réglages du planning, gardés avec le tournoi */
+export interface ScheduleSettings {
+  courts: number;
+  /** « 09:00 » */
+  start: string;
+  /** Minutes entre deux débuts de match sur un terrain */
+  duration: number;
+  /** « 12:00 », ou null sans pause */
+  break_start: string | null;
+  break_minutes: number;
+  /** Les équipes qui ne jouent pas arbitrent à tour de rôle */
+  referees: boolean;
 }
 
 // Basé sur la table `match_teams`

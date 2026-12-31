@@ -12,6 +12,7 @@ import { supabase } from '@/services/supabase';
 import { matchesService } from '@/services/matches';
 import { getMatchLabel } from '@/services/bracket';
 import { getSets } from '@/services/scoring';
+import { compareSchedule, describeSlot } from '@/services/schedule';
 import BracketView from '@/components/match/BracketView';
 import { MatchWithTeams, PoolWithDetails, Standing } from '@/types';
 import { theme } from '@/styles/theme';
@@ -81,8 +82,14 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
   const myPhase2Pool = findMyPool(phase2Pools);
   const phase1Done = phase1Pools.length > 0
     && phase1Pools.every((p) => p.matches.length > 0 && p.matches.every((m) => m.status === 'finished'));
-  const myBracketMatches = bracketMatches.filter(isMine);
-  const nextBracketMatch = myBracketMatches.find((m) => m.status !== 'finished');
+  const allPools = [...phase1Pools, ...phase2Pools];
+  const toPlay = [...allPools.flatMap((p) => p.matches), ...bracketMatches]
+    .filter((m) => m.status !== 'finished')
+    .sort(compareSchedule);
+  // Sans planning, seul l'ordre du tableau est sûr
+  const nextMatch = toPlay.find((m) => isMine(m) && (m.scheduled_time || m.bracket));
+  const refereeing = toPlay.filter((m) => m.referee_team_id === teamId);
+  const teamNames = Object.fromEntries(allPools.flatMap((p) => p.teams.map((t) => [t.id, t.team_name])));
 
   return (
     <SafeAreaView style={commonStyles.container}>
@@ -98,11 +105,27 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} />}
       >
-        {nextBracketMatch && (
+        {nextMatch && (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Prochain match</Text>
-            <Text style={styles.nextLabel}>{getMatchLabel(nextBracketMatch)}</Text>
-            <MatchCard match={nextBracketMatch} teamId={teamId} />
+            <Text style={styles.nextLabel}>{getMatchLabel(nextMatch)}</Text>
+            <MatchCard match={nextMatch} teamId={teamId} />
+          </View>
+        )}
+
+        {refereeing.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Ton équipe arbitre</Text>
+            {refereeing.map((match) => {
+              const names = (['team_a', 'team_b'] as const).map((side) =>
+                teamNames[match.match_teams.find((mt) => mt.side === side)?.team_id ?? ''] ?? 'À déterminer');
+              return (
+                <View key={match.id} style={styles.matchCard}>
+                  <Text style={styles.slot}>{describeSlot(match)}</Text>
+                  <Text style={styles.refereeTeams}>{names.join(' – ')}</Text>
+                </View>
+              );
+            })}
           </View>
         )}
 
@@ -147,6 +170,7 @@ function PoolBlock({ title, pool, teamId }: { title: string; pool: PoolWithDetai
       <Text style={styles.sectionTitle}>{title}</Text>
       {pool.matches
         .filter((m) => m.match_teams.some((mt) => mt.team_id === teamId))
+        .sort(compareSchedule)
         .map((match) => <MatchCard key={match.id} match={match} teamId={teamId} />)}
       <Text style={styles.subTitle}>Classement de la poule</Text>
       <StandingsList standings={pool.standings} myTeamId={teamId} />
@@ -159,6 +183,7 @@ function MatchCard({ match, teamId }: { match: MatchWithTeams; teamId: string })
   const opponent = match.match_teams.find((mt) => mt.team_id !== teamId);
   const finished = match.status === 'finished';
   const won = !!mine?.is_winner;
+  const slot = describeSlot(match);
   const outcomeColor = won ? '#2e7d32' : '#c62828';
 
   return (
@@ -178,7 +203,7 @@ function MatchCard({ match, teamId }: { match: MatchWithTeams; teamId: string })
           <Text style={[styles.matchOutcome, { color: outcomeColor }]}>{won ? 'Victoire' : 'Défaite'}</Text>
         </View>
       ) : (
-        <Text style={styles.matchPending}>À jouer</Text>
+        <Text style={slot ? [styles.slot, styles.slotCentered] : styles.matchPending}>{slot ?? 'À jouer'}</Text>
       )}
     </View>
   );
@@ -303,6 +328,9 @@ const styles = StyleSheet.create({
     color: theme.colors.gray[600],
     marginBottom: theme.spacing.sm,
   },
+  slot: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: theme.colors.primaryDark },
+  slotCentered: { textAlign: 'center', marginTop: theme.spacing.xs },
+  refereeTeams: { fontSize: theme.fontSize.sm, color: theme.colors.gray[800] },
   matchPending: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.gray[500],

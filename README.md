@@ -28,6 +28,7 @@ Les **clubs** créent et pilotent leurs tournois ; les **joueurs** s'inscrivent 
 - Génération de poules équilibrées et du calendrier des matchs
 - Matchs en 1 set ou en 2 sets gagnants, scores et classements
 - Tableau final de 4, 8 ou 16 équipes avec consolante, ou poules de reclassement
+- Planning par terrain, avec arbitrage réparti entre les équipes et gestion des retards
 - Classement final
 - Partage d'un tournoi par lien, avec ouverture dans l'application
 

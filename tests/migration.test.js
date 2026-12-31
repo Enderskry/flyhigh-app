@@ -11,6 +11,9 @@ const { matchesService } = loadService('matches.ts', null);
 const MIGRATION = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261231000001_sets_tableau_final.sql'), 'utf8');
 
+const PLANNING = fs.readFileSync(
+  path.join(__dirname, '../supabase/migrations/20261231000002_planning.sql'), 'utf8');
+
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
 const CLUB_USER = uuid('c', 1);
@@ -34,7 +37,7 @@ create table pools (id uuid primary key default gen_random_uuid(), tournament_id
 create table matches (
   id uuid primary key default gen_random_uuid(), tournament_id uuid not null references tournaments,
   pool_id uuid references pools, match_type text, match_number int, status text default 'scheduled',
-  score_format text default '21_sec', finished_at timestamptz,
+  score_format text default '21_sec', finished_at timestamptz, scheduled_time timestamptz, court_number text,
   constraint matches_match_type_check check (match_type in ('pool','round_16','quarter','semi','final','third_place')));
 create table match_teams (
   id uuid primary key default gen_random_uuid(), match_id uuid not null references matches on delete cascade,
@@ -64,8 +67,10 @@ async function setup(teamCount, bestOf = 1) {
   await db.exec(SCHEMA);
   await db.exec(MIGRATION);
   await db.exec(MIGRATION); // peut être relancée sans erreur
+  await db.exec(PLANNING);
+  await db.exec(PLANNING);
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
-  await db.query(`insert into tournaments values ($1, $2, 'full')`, [T, uuid('b', 1)]);
+  await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
   const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
   for (const id of teams) {
     await db.query('insert into teams values ($1, $2)', [id, id]);
@@ -205,4 +210,38 @@ test('tournoi finalisé : scores verrouillés', async () => {
   await ctx.save(ctx.poolMatch, [[21, 10]]);
   await ctx.db.query(`update tournaments set status = 'finished'`);
   await assert.rejects(ctx.save(ctx.poolMatch, [[10, 21]]), /finalisé/);
+});
+
+test('planning : enregistré en entier, décalé, refusé si incohérent', async () => {
+  const ctx = await setup(8);
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  await ctx.launch(4, false); // têtes de série 1 à 4 ; les équipes 5 à 8 sont libres
+  const semis = [await ctx.find('semi', 0), await ctx.find('semi', 1)];
+  const slot = (match, changes = {}) => ({
+    match_id: match.id, scheduled_time: '2027-06-12T08:00:00Z', court_number: '1', referee_team_id: ctx.teams[5], ...changes,
+  });
+  const plan = (slots) => ctx.db.query('select save_schedule($1, $2, $3)', [T, '{"courts":2}', JSON.stringify(slots)]);
+  const minutes = async (type) => (await ctx.find(type)).scheduled_time?.toISOString().slice(11, 16);
+
+  await assert.rejects(plan([slot(semis[0]), slot(semis[1])]), /même terrain/);
+  await assert.rejects(plan([slot(semis[0], { referee_team_id: semis[0].match_teams[0].team_id })]), /arbitrer/);
+  await assert.rejects(plan([slot(semis[0], { referee_team_id: uuid('f', 1) })]), /arbitrer/);
+  await assert.rejects(plan([slot(semis[0]), slot({ id: ctx.poolMatch }, { court_number: '2' })]), /ont changé/);
+  assert.equal(await minutes('semi'), undefined, 'un refus n\'enregistre rien');
+
+  await plan([slot(semis[0]), slot(semis[1], { court_number: '2', referee_team_id: null })]);
+  const saved = await ctx.find('semi');
+  assert.deepEqual([saved.court_number, saved.referee_team_id], ['1', ctx.teams[5]]);
+  assert.deepEqual((await ctx.db.query('select schedule_settings from tournaments')).rows[0].schedule_settings, { courts: 2 });
+
+  // Un match déjà joué garde son heure
+  await ctx.save(semis[1].id, [[21, 10]]);
+  await ctx.db.query('select shift_schedule($1, 15)', [T]);
+  assert.equal(await minutes('semi'), '08:15');
+  assert.equal((await ctx.find('semi', 1)).scheduled_time.toISOString().slice(11, 16), '08:00');
+  await assert.rejects(ctx.db.query('select shift_schedule($1, 9999)', [T]), /invalide/);
+
+  await ctx.as(OTHER_USER);
+  await assert.rejects(plan([slot(semis[0])]), /droits insuffisants/);
+  await assert.rejects(ctx.db.query('select shift_schedule($1, 5)', [T]), /droits insuffisants/);
 });

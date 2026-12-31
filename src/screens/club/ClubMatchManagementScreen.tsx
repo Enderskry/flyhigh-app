@@ -12,13 +12,15 @@ import { supabase } from '@/services/supabase';
 import { matchesService, MatchRules, getPoolSizes, suggestPoolCount } from '@/services/matches';
 import { getMatchLabel, getQualifierOptions, MAX_CONSOLATION_TEAMS } from '@/services/bracket';
 import { BEST_OF_LABELS, SCORE_FORMAT_LABELS, getSets } from '@/services/scoring';
-import { BestOf, PoolWithDetails, MatchWithTeams, ScoreFormat, SetScore } from '@/types';
+import { BestOf, PoolWithDetails, MatchWithTeams, ScheduleSettings, ScoreFormat, SetScore } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import ScoreEntryModal from '@/components/match/ScoreEntryModal';
 import BracketView from '@/components/match/BracketView';
+import SchedulePanel from '@/components/match/SchedulePanel';
 import ChoiceChips from '@/components/ui/ChoiceChips';
 
+type Tab = 'pools' | 'final' | 'schedule';
 type SecondPhase = 'bracket' | 'pools';
 
 const allFinished = (matches: MatchWithTeams[]) =>
@@ -30,7 +32,7 @@ const showError = (text1: string, err?: any) =>
 export default function ClubMatchManagementScreen({ route, navigation }: any) {
   const { tournamentId } = route.params;
 
-  const [activePhase, setActivePhase] = useState<1 | 2>(1);
+  const [activeTab, setActiveTab] = useState<Tab>('pools');
   const [phase1Pools, setPhase1Pools] = useState<PoolWithDetails[]>([]);
   const [phase2Pools, setPhase2Pools] = useState<PoolWithDetails[]>([]);
   const [bracketMatches, setBracketMatches] = useState<MatchWithTeams[]>([]);
@@ -38,6 +40,8 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [isFinalized, setIsFinalized] = useState(false);
+  const [schedule, setSchedule] = useState<{ settings: ScheduleSettings | null; date: string; start: string }>(
+    { settings: null, date: '', start: '09:00' });
   const [selectedMatch, setSelectedMatch] = useState<MatchWithTeams | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
 
@@ -74,7 +78,7 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
       const [{ data: regs, error: regsError }, { data: tournament, error: tournamentError }] = await Promise.all([
         supabase.from('registrations').select('team_id')
           .eq('tournament_id', tournamentId).eq('is_confirmed', true),
-        supabase.from('tournaments').select('status').eq('id', tournamentId).single(),
+        supabase.from('tournaments').select('*').eq('id', tournamentId).single(),
         refreshMatches(),
       ]);
       if (regsError) throw regsError;
@@ -84,6 +88,11 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
       setRegisteredTeamIds(teamIds);
       setNumPools(String(suggestPoolCount(teamIds.length)));
       setIsFinalized(tournament?.status === 'finished');
+      setSchedule({
+        settings: tournament?.schedule_settings ?? null,
+        date: tournament?.tournament_date ?? '',
+        start: tournament?.start_time ?? '09:00',
+      });
     } catch (err) {
       console.error('[loadData] error:', err);
       showError('Erreur de chargement');
@@ -114,6 +123,13 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
     return matchesService.prepareBracket(standings, qualifiers, consolation, finalRules)
       .filter((draft) => draft.team_a && draft.team_b);
   }, [phase1Done, standings, qualifiers, consolation, finalRules]);
+  // Planning : tous les matchs du tournoi, toutes phases confondues
+  const allPools = useMemo(() => [...phase1Pools, ...phase2Pools], [phase1Pools, phase2Pools]);
+  const allMatches = useMemo(
+    () => [...allPools.flatMap((p) => p.matches), ...bracketMatches], [allPools, bracketMatches]);
+  const poolNames = Object.fromEntries(allPools.map((p) => [p.id, p.pool_name]));
+  const teamNames = Object.fromEntries(allPools.flatMap((p) => p.teams.map((t) => [t.id, t.team_name])));
+
   const teamName = (teamId: string | null) =>
     standings.find((s) => s.team_id === teamId)?.team_name ?? '—';
 
@@ -162,6 +178,17 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
       },
     ]);
   };
+
+  const handleSaveSchedule: React.ComponentProps<typeof SchedulePanel>['onSave'] = (settings, planned) =>
+    runAction(async () => {
+      await matchesService.saveSchedule(tournamentId, schedule.date, settings, planned);
+      setSchedule((current) => ({ ...current, settings }));
+    }, 'Planning enregistré', "Le planning n'a pas pu être enregistré");
+
+  const handleShiftSchedule = (minutes: number) => runAction(
+    () => matchesService.shiftSchedule(tournamentId, minutes),
+    minutes > 0 ? `Matchs retardés de ${minutes} min` : `Matchs avancés de ${-minutes} min`,
+    "Le planning n'a pas pu être décalé");
 
   const handleMatchPress = (match: MatchWithTeams) => {
     const locked = isFinalized
@@ -246,20 +273,39 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
       </View>
 
       <View style={styles.tabs}>
-        {([1, 2] as const).map((phase) => (
+        {([
+          ['pools', 'Poules'],
+          ['final', phase2Pools.length > 0 ? 'Reclassement' : 'Phase finale'],
+          ['schedule', 'Planning'],
+        ] as const).map(([tab, label]) => (
           <TouchableOpacity
-            key={phase}
-            style={[styles.tab, activePhase === phase && styles.tabActive]}
-            onPress={() => setActivePhase(phase)}
+            key={tab}
+            style={[styles.tab, activeTab === tab && styles.tabActive]}
+            onPress={() => setActiveTab(tab)}
           >
-            <Text style={[styles.tabText, activePhase === phase && styles.tabTextActive]}>
-              {phase === 1 ? 'Poules' : phase2Pools.length > 0 ? 'Reclassement' : 'Phase finale'}
-            </Text>
+            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>{label}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {activePhase === 1 ? (
+      {activeTab === 'schedule' ? (
+        <ScrollView key="schedule" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <SchedulePanel
+            matches={allMatches}
+            poolNames={poolNames}
+            teamNames={teamNames}
+            settings={schedule.settings}
+            tournamentDate={schedule.date}
+            tournamentStart={schedule.start}
+            readOnly={isFinalized}
+            working={working}
+            onSave={handleSaveSchedule}
+            onShift={handleShiftSchedule}
+            onMatchPress={handleMatchPress}
+          />
+          <View style={{ height: 100 }} />
+        </ScrollView>
+      ) : activeTab === 'pools' ? (
         <ScrollView key="phase1" showsVerticalScrollIndicator={false}>
           {phase1Pools.length === 0 && (
             <View style={styles.generateSection}>
@@ -276,7 +322,7 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
             </View>
           )}
           {phase1Done && !hasPhase2 && !isFinalized && (
-            <TouchableOpacity style={styles.phase2Banner} onPress={() => setActivePhase(2)}>
+            <TouchableOpacity style={styles.phase2Banner} onPress={() => setActiveTab('final')}>
               <Play size={20} color={theme.colors.white} />
               <Text style={styles.phase2BannerText}>Poules terminées : préparer la suite</Text>
             </TouchableOpacity>

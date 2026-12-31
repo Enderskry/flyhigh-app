@@ -1,0 +1,27 @@
+# Planning par terrain et arbitrage
+
+**Date :** 2026-12-31
+**Statut :** codé ; migration `20261231000002_planning.sql` à appliquer avant la mise en service
+
+## Côté club (onglet « Planning »)
+
+- Réglages : nombre de terrains, heure du premier match, durée d'un match, pause déjeuner, arbitrage par les équipes.
+- L'heure de fin et le nombre d'arbitrages par équipe s'affichent avant d'enregistrer.
+- En cas de retard, un bouton décale tous les matchs restants. « Refaire le planning » ne touche pas aux matchs joués.
+- La phase finale se planifie de la même façon, une fois le tableau lancé.
+
+## Arbitrage
+
+Les pratiques varient selon les clubs, donc l'option se désactive. Par défaut, l'arbitrage tourne entre les équipes qui ne jouent pas, et celle qui a le moins arbitré passe d'abord. La règle « le gagnant arbitre » est écartée : une équipe qui gagne toujours arbitrerait sans arrêt.
+
+## Règles du calcul (`src/services/schedule.ts`)
+
+- Une équipe n'est jamais attendue à deux endroits en même temps, arbitrage compris.
+- Dans le tableau, on tient compte de toutes les équipes qui peuvent encore atteindre un match.
+- Une équipe évite de jouer trois matchs de suite.
+- La finale du tableau principal se joue seule, en dernier.
+
+## Pas encore fait
+
+- Modifier à la main l'arbitre, l'heure ou le terrain d'un seul match.
+- Notifications (dans l'application, puis sur le téléphone).

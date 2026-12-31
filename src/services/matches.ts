@@ -2,7 +2,8 @@
 import { supabase } from './supabase';
 import { buildBracket, rankBracketTeams, MAX_CONSOLATION_TEAMS } from './bracket';
 import { getSets } from './scoring';
-import { BestOf, MatchWithTeams, Pool, PoolWithDetails, Standing, ScoreFormat, SetScore } from '@/types';
+import { PlannedSlot, getSlotTimes, toInstant } from './schedule';
+import { BestOf, MatchWithTeams, Pool, PoolWithDetails, ScheduleSettings, Standing, ScoreFormat, SetScore } from '@/types';
 
 export interface MatchRules {
   bestOf: BestOf;
@@ -345,6 +346,30 @@ export const matchesService = {
 
   async cancelBracket(tournamentId: string): Promise<void> {
     const { error } = await supabase.rpc('cancel_bracket', { p_tournament_id: tournamentId });
+    if (error) throw error;
+  },
+
+  /** Enregistre l'heure, le terrain et l'arbitre de chaque match, en une seule transaction. */
+  async saveSchedule(
+    tournamentId: string, tournamentDate: string, settings: ScheduleSettings, planned: PlannedSlot[]
+  ): Promise<void> {
+    const times = getSlotTimes(1 + Math.max(...planned.map((p) => p.slot)), settings);
+    const { error } = await supabase.rpc('save_schedule', {
+      p_tournament_id: tournamentId,
+      p_settings: settings,
+      p_slots: planned.map((p) => ({
+        match_id: p.match_id,
+        scheduled_time: toInstant(tournamentDate, times[p.slot]),
+        court_number: String(p.court),
+        referee_team_id: p.referee_team_id,
+      })),
+    });
+    if (error) throw error;
+  },
+
+  /** Décale tous les matchs qui restent à jouer. */
+  async shiftSchedule(tournamentId: string, minutes: number): Promise<void> {
+    const { error } = await supabase.rpc('shift_schedule', { p_tournament_id: tournamentId, p_minutes: minutes });
     if (error) throw error;
   },
 

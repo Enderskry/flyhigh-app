@@ -48,7 +48,7 @@ All backend calls go through Supabase (`src/services/supabase.ts`). The client i
 Service files by domain:
 - `auth.ts` — sign up (creates profile + optional club row), sign in, profile fetch
 - `teams.ts` / `tournaments.ts` / `matches.ts` — domain CRUD and queries
-- `scoring.ts` / `bracket.ts` — pure functions (set rules, bracket seeding, final ranking), no Supabase access
+- `scoring.ts` / `bracket.ts` / `schedule.ts` — pure functions (set rules, bracket seeding, final ranking, court schedule and refereeing), no Supabase access
 
 Several screens use **Supabase Realtime** subscriptions for live updates (matches, team members). These are set up inside `useFocusEffect` so subscriptions are torn down when the screen loses focus.
 
@@ -58,7 +58,7 @@ Several screens use **Supabase Realtime** subscriptions for live updates (matche
 
 Team stats, `current_teams` and the team limit are maintained by DB triggers (`supabase/migrations/`), not by the app. Invite codes live in `team_invites` and go through the `generate_invite_code` / `join_team_by_code` RPCs.
 
-Scores and the final bracket go through the `save_match_score` / `launch_bracket` / `cancel_bracket` RPCs, never direct writes: `save_match_score` also moves the winner to the next round.
+Scores and the final bracket go through the `save_match_score` / `launch_bracket` / `cancel_bracket` RPCs, never direct writes: `save_match_score` also moves the winner to the next round. The court schedule goes through `save_schedule` / `shift_schedule`.
 
 Matches queries require explicit FK joins because there are multiple foreign keys between tables — always specify the relation name in Supabase `select()` calls to avoid ambiguity errors.
 
