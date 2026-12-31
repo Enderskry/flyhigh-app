@@ -14,7 +14,7 @@ const EXTRA = `
 alter table profiles add column user_type text default 'player', add column avatar_url text;
 alter table tournaments add column tournament_type text default 'beach', add column gender text default 'mixed',
   add column start_time time default '09:00', add column end_time time default '18:00', add column venue_name text default 'Plage',
-  add column venue_address text default 'Palavas', add column price int default 10, add column max_teams int default 3,
+  add column venue_address text default 'Palavas', add column price int default 10,
   add column current_teams int default 3, add column description text, add column registration_deadline timestamptz;
 alter table registrations add column id uuid default gen_random_uuid(), add column registered_at timestamptz default now();
 alter table pools add column pool_name text, add column pool_rank_start int default 1;
@@ -45,7 +45,7 @@ async function createDatabase() {
   await db.exec(EXTRA);
   await db.query('insert into clubs values ($1, $2)', [id('b', 1), CLUB_USER]);
   await db.query(`insert into profiles (id, first_name) values ($1, 'Léa')`, [PLAYER]);
-  await db.query(`insert into tournaments (id, club_id, status, title, schedule_settings) values ($1, $2, 'ongoing', 'Open de test', $3)`,
+  await db.query(`insert into tournaments (id, club_id, status, title, max_teams, schedule_settings) values ($1, $2, 'ongoing', 'Open de test', 3, $3)`,
     [T, id('b', 1), { courts: 1, start: '09:00', duration: 20, break_start: null, break_minutes: 0, referees: true, referee_scoring: true }]);
   await db.query('insert into pools (id, tournament_id, phase, pool_name) values ($1, $2, 1, $3)', [POOL, T, 'Poule 1']);
   for (const [teamId, name, captain] of TEAMS) {
