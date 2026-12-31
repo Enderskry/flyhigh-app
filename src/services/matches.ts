@@ -309,6 +309,29 @@ export const matchesService = {
     if (error) throw error;
   },
 
+  async getMatch(matchId: string): Promise<MatchWithTeams> {
+    const { data, error } = await supabase
+      .from('matches')
+      .select('*, match_teams(*, teams(id, team_name))')
+      .eq('id', matchId)
+      .single();
+
+    if (error) throw error;
+    return data as any;
+  },
+
+  /** Points en cours, envoyés par l'équipe qui arbitre. */
+  async sendLiveScore(matchId: string, sets: SetScore[]): Promise<void> {
+    const { error } = await supabase.rpc('referee_live_score', { p_match_id: matchId, p_sets: sets });
+    if (error) throw error;
+  },
+
+  /** Score final envoyé par l'équipe qui arbitre : ensuite, seul le club peut le corriger. */
+  async sendFinalScore(matchId: string, sets: SetScore[]): Promise<void> {
+    const { error } = await supabase.rpc('referee_save_score', { p_match_id: matchId, p_sets: sets });
+    if (error) throw error;
+  },
+
   /** Matchs du tableau final et de la consolante. */
   async getBracketMatches(tournamentId: string): Promise<MatchWithTeams[]> {
     const { data, error } = await supabase

@@ -191,6 +191,8 @@ export interface Match {
 
   /** Équipe qui arbitre (vide si le club s'en charge) */
   referee_team_id?: string | null;
+  /** Score du match en cours, compté par l'arbitre */
+  live_sets?: SetScore[] | null;
 
   // Relations
   match_teams?: MatchTeam[];
@@ -208,6 +210,8 @@ export interface ScheduleSettings {
   break_minutes: number;
   /** Les équipes qui ne jouent pas arbitrent à tour de rôle */
   referees: boolean;
+  /** L'équipe qui arbitre envoie le score depuis l'application */
+  referee_scoring?: boolean;
 }
 
 // Basé sur la table `match_teams`

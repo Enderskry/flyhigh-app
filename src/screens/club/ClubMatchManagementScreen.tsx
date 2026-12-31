@@ -19,6 +19,8 @@ import ScoreEntryModal from '@/components/match/ScoreEntryModal';
 import BracketView from '@/components/match/BracketView';
 import SchedulePanel from '@/components/match/SchedulePanel';
 import ChoiceChips from '@/components/ui/ChoiceChips';
+import { applyLive, useMatchesRealtime } from '@/hooks/useMatchesRealtime';
+import { describeLive } from '@/services/referee';
 
 type Tab = 'pools' | 'final' | 'schedule';
 type SecondPhase = 'bracket' | 'pools';
@@ -71,6 +73,18 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
     setPhase2Pools(p2);
     setBracketMatches(bracket);
   };
+
+  // Les scores envoyés par les équipes qui arbitrent arrivent en direct
+  useMatchesRealtime(
+    tournamentId,
+    () => refreshMatches().catch((err) => console.error('[realtime] error:', err)),
+    (live) => {
+      const update = (pools: PoolWithDetails[]) => pools.map((p) => ({ ...p, matches: applyLive(p.matches, live) }));
+      setPhase1Pools(update);
+      setPhase2Pools(update);
+      setBracketMatches((current) => applyLive(current, live));
+    }
+  );
 
   const loadData = async () => {
     setLoading(true);
@@ -510,10 +524,10 @@ function PoolSection({
             <Text style={styles.matchTeam} numberOfLines={1}>
               {(teamA as any)?.teams?.team_name ?? '—'}
             </Text>
-            <Text style={styles.matchScore}>
+            <Text style={[styles.matchScore, match.status === 'ongoing' && styles.matchLive]}>
               {finished
                 ? getSets(teamA, teamB).map(([a, b]) => `${a}–${b}`).join('  ')
-                : 'vs'}
+                : match.status === 'ongoing' ? describeLive(match.live_sets) : 'vs'}
             </Text>
             <Text style={[styles.matchTeam, { textAlign: 'right' }]} numberOfLines={1}>
               {(teamB as any)?.teams?.team_name ?? '—'}
@@ -717,6 +731,7 @@ const styles = StyleSheet.create({
     color: theme.colors.gray[900],
     marginHorizontal: theme.spacing.sm,
   },
+  matchLive: { color: '#c62828' },
   standingRow: {
     flexDirection: 'row',
     alignItems: 'center',

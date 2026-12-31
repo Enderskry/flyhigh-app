@@ -158,9 +158,11 @@ export default function ScoreEntryModal({ visible, match, onClose, onSave }: Pro
             }
           </TouchableOpacity>
 
-          {match.status === 'finished' && (
+          {match.status !== 'scheduled' && (
             <TouchableOpacity style={styles.clearBtn} onPress={() => submit([])} disabled={saving}>
-              <Text style={styles.clearBtnText}>Effacer le score</Text>
+              <Text style={styles.clearBtnText}>
+                {match.status === 'ongoing' ? 'Remettre le match à jouer' : 'Effacer le score'}
+              </Text>
             </TouchableOpacity>
           )}
         </View>

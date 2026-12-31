@@ -15,6 +15,8 @@ const PLANNING = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261231000002_planning.sql'), 'utf8');
 const NOTIFICATIONS = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261231000003_notifications.sql'), 'utf8');
+const REFEREE = fs.readFileSync(
+  path.join(__dirname, '../supabase/migrations/20261231000004_arbitrage.sql'), 'utf8');
 
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
@@ -42,7 +44,7 @@ create table pools (id uuid primary key default gen_random_uuid(), tournament_id
 create table matches (
   id uuid primary key default gen_random_uuid(), tournament_id uuid not null references tournaments,
   pool_id uuid references pools, match_type text, match_number int, status text default 'scheduled',
-  score_format text default '21_sec', finished_at timestamptz, scheduled_time timestamptz, court_number text,
+  score_format text default '21_sec', started_at timestamptz, finished_at timestamptz, scheduled_time timestamptz, court_number text,
   constraint matches_match_type_check check (match_type in ('pool','round_16','quarter','semi','final','third_place')));
 create table match_teams (
   id uuid primary key default gen_random_uuid(), match_id uuid not null references matches on delete cascade,
@@ -79,6 +81,8 @@ async function setup(teamCount, bestOf = 1) {
   await db.exec(PLANNING);
   await db.exec(NOTIFICATIONS);
   await db.exec(NOTIFICATIONS);
+  await db.exec(REFEREE);
+  await db.exec(REFEREE);
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
   await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
   const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
@@ -306,4 +310,51 @@ test('notifications : bons destinataires, sans doublon ni envoi direct', async (
   await assert.rejects(ctx.db.query(
     `insert into notifications (user_id, notification_type, title, message) values ($1, 'result', 'x', 'x')`, [member]), /row-level security/);
   await assert.rejects(ctx.db.query(`select notify_team($1, 'result', 'x', 'x', 'x', $2)`, [mine, T]), /permission denied/);
+});
+
+test('arbitrage : seule l\'équipe qui arbitre compte les points, jusqu\'à l\'envoi du score', async () => {
+  const ctx = await setup(8);
+  const [referee, former] = [uuid('d', 1), uuid('d', 2)];
+  await ctx.db.exec(`reset role; insert into team_members values
+    ('${ctx.teams[5]}', '${referee}', true), ('${ctx.teams[5]}', '${former}', false);`);
+  await ctx.as(CLUB_USER);
+  const plan = (scoring) => ctx.db.query('select save_schedule($1, $2, $3)', [T, JSON.stringify({ referee_scoring: scoring }),
+    JSON.stringify([{ match_id: ctx.poolMatch, scheduled_time: '2027-06-12T08:00:00Z', court_number: '1', referee_team_id: ctx.teams[5] }])]);
+  const live = (sets) => ctx.db.query('select referee_live_score($1, $2)', [ctx.poolMatch, JSON.stringify(sets)]);
+  const send = (sets) => ctx.db.query('select referee_save_score($1, $2)', [ctx.poolMatch, JSON.stringify(sets)]);
+  const state = async () => (await ctx.db.query('select status, live_sets from matches where id = $1', [ctx.poolMatch])).rows[0];
+
+  await plan(false);
+  await ctx.as(referee);
+  await assert.rejects(live([[1, 0]]), /club saisit/);
+  await ctx.as(CLUB_USER);
+  await plan(true);
+
+  for (const user of [OTHER_USER, former, CLUB_USER]) {
+    await ctx.as(user);
+    await assert.rejects(live([[1, 0]]), /n'arbitre pas/);
+    await assert.rejects(send([[21, 0]]), /n'arbitre pas/);
+  }
+
+  await ctx.as(referee);
+  await live([[1, 0]]);
+  assert.deepEqual(await state(), { status: 'ongoing', live_sets: [[1, 0]] });
+  await live([[0, 0]]); // point ajouté par erreur : le match redevient « à jouer »
+  assert.deepEqual(await state(), { status: 'scheduled', live_sets: null });
+  for (const bad of [[], [[1]], [[1, -2]], [[1, 100]], [['1', 0]], {}, [[1, 0], [0, 0], [0, 0], [0, 0]]]) {
+    await assert.rejects(live(bad), /invalide/);
+  }
+
+  await live([[20, 12]]);
+  await assert.rejects(send([]), /invalide/);
+  await assert.rejects(send([[21, 21]]), /invalide/);
+  assert.equal((await state()).status, 'ongoing', 'un refus ne perd pas le score en cours');
+  await send([[21, 12]]);
+  assert.deepEqual(await state(), { status: 'finished', live_sets: null });
+  await assert.rejects(send([[12, 21]]), /seul le club/);
+  await assert.rejects(live([[1, 0]]), /seul le club/);
+
+  await ctx.as(CLUB_USER);
+  await ctx.save(ctx.poolMatch, [[21, 14]]); // le club corrige
+  await assert.rejects(ctx.db.query('select lock_refereed_match($1)', [ctx.poolMatch]), /permission denied/);
 });

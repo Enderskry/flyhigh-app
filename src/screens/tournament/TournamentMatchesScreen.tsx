@@ -13,8 +13,10 @@ import { matchesService } from '@/services/matches';
 import { getMatchLabel } from '@/services/bracket';
 import { getSets } from '@/services/scoring';
 import { compareSchedule, describeSlot } from '@/services/schedule';
+import { describeLive } from '@/services/referee';
+import { applyLive, useMatchesRealtime } from '@/hooks/useMatchesRealtime';
 import BracketView from '@/components/match/BracketView';
-import { MatchWithTeams, PoolWithDetails, Standing } from '@/types';
+import { MatchWithTeams, PoolWithDetails, SetScore, Standing } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
@@ -24,19 +26,22 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
   const [phase1Pools, setPhase1Pools] = useState<PoolWithDetails[]>([]);
   const [phase2Pools, setPhase2Pools] = useState<PoolWithDetails[]>([]);
   const [bracketMatches, setBracketMatches] = useState<MatchWithTeams[]>([]);
+  const [refereeScoring, setRefereeScoring] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
-      const [p1, p2, bracket] = await Promise.all([
+      const [p1, p2, bracket, { data: tournament }] = await Promise.all([
         matchesService.getPoolsWithDetails(tournamentId, 1),
         matchesService.getPoolsWithDetails(tournamentId, 2),
         matchesService.getBracketMatches(tournamentId),
+        supabase.from('tournaments').select('*').eq('id', tournamentId).single(),
       ]);
       setPhase1Pools(p1);
       setPhase2Pools(p2);
       setBracketMatches(bracket);
+      setRefereeScoring(!!tournament?.schedule_settings?.referee_scoring);
     } catch {
       Toast.show({ type: 'error', text1: 'Erreur de chargement', position: 'bottom' });
     } finally {
@@ -45,28 +50,13 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
     }
   }, [tournamentId]);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadData();
-
-      // Plusieurs changements arrivent ensemble : un seul rechargement suffit
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const channel = supabase
-        .channel(`tournament_matches_${tournamentId}`)
-        .on('postgres_changes', {
-          event: '*', schema: 'public', table: 'matches', filter: `tournament_id=eq.${tournamentId}`,
-        }, () => {
-          clearTimeout(timer);
-          timer = setTimeout(loadData, 500);
-        })
-        .subscribe();
-
-      return () => {
-        clearTimeout(timer);
-        supabase.removeChannel(channel);
-      };
-    }, [loadData, tournamentId])
-  );
+  useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
+  useMatchesRealtime(tournamentId, loadData, (live) => {
+    const update = (pools: PoolWithDetails[]) => pools.map((p) => ({ ...p, matches: applyLive(p.matches, live) }));
+    setPhase1Pools(update);
+    setPhase2Pools(update);
+    setBracketMatches((current) => applyLive(current, live));
+  });
 
   if (loading) {
     return (
@@ -123,6 +113,19 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
                 <View key={match.id} style={styles.matchCard}>
                   <Text style={styles.slot}>{describeSlot(match)}</Text>
                   <Text style={styles.refereeTeams}>{names.join(' – ')}</Text>
+                  {match.status === 'ongoing' && (
+                    <Text style={styles.live}>En direct : {describeLive(match.live_sets)}</Text>
+                  )}
+                  {refereeScoring && match.match_teams.length === 2 && (
+                    <TouchableOpacity
+                      style={styles.refereeBtn}
+                      onPress={() => navigation.navigate('Referee', { matchId: match.id })}
+                    >
+                      <Text style={styles.refereeBtnText}>
+                        {match.status === 'ongoing' ? "Reprendre l'arbitrage" : 'Commencer à arbitrer'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               );
             })}
@@ -202,6 +205,12 @@ function MatchCard({ match, teamId }: { match: MatchWithTeams; teamId: string })
           ))}
           <Text style={[styles.matchOutcome, { color: outcomeColor }]}>{won ? 'Victoire' : 'Défaite'}</Text>
         </View>
+      ) : match.status === 'ongoing' ? (
+        <Text style={[styles.live, styles.slotCentered]}>
+          En direct : {describeLive(mine?.side === 'team_b'
+            ? match.live_sets?.map(([a, b]): SetScore => [b, a])
+            : match.live_sets)}
+        </Text>
       ) : (
         <Text style={slot ? [styles.slot, styles.slotCentered] : styles.matchPending}>{slot ?? 'À jouer'}</Text>
       )}
@@ -330,6 +339,16 @@ const styles = StyleSheet.create({
   },
   slot: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: theme.colors.primaryDark },
   slotCentered: { textAlign: 'center', marginTop: theme.spacing.xs },
+  live: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: '#c62828' },
+  refereeBtn: {
+    minHeight: 48,
+    marginTop: theme.spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.borderRadius.md,
+    backgroundColor: theme.colors.primaryDark,
+  },
+  refereeBtnText: { color: theme.colors.white, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold },
   refereeTeams: { fontSize: theme.fontSize.sm, color: theme.colors.gray[800] },
   matchPending: {
     fontSize: theme.fontSize.sm,

@@ -36,6 +36,7 @@ Ouvrir le lien sur un téléphone Android, autoriser l'installation depuis cette
 - Tableau final de 4, 8 ou 16 équipes avec consolante, ou poules de reclassement
 - Planning par terrain, avec arbitrage réparti entre les équipes et gestion des retards
 - Classement final
+- Tableau de score géant pour l'équipe qui arbitre, avec score en direct, même après une coupure réseau
 - Notifications dans l'application : horaires, adversaires et résultats
 - Partage d'un tournoi par lien, avec ouverture dans l'application
 

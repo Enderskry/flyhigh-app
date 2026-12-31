@@ -12,7 +12,7 @@ function loadService(file, supabase) {
   const fakeRequire = (id) => {
     if (id === './supabase') return { supabase };
     // Modules de calcul purs, sans accès à la base
-    if (['./scoring', './bracket', './schedule'].includes(id)) return loadService(`${id.slice(2)}.ts`, supabase);
+    if (['./scoring', './bracket', './schedule', './referee'].includes(id)) return loadService(`${id.slice(2)}.ts`, supabase);
     throw new Error(`Import non prévu dans les tests : ${id}`);
   };
   new Function('require', 'module', 'exports', outputText)(fakeRequire, mod, mod.exports);

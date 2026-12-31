@@ -6,6 +6,7 @@ import { CalendarClock } from 'lucide-react-native';
 import ChoiceChips from '@/components/ui/ChoiceChips';
 import { getMatchLabel } from '@/services/bracket';
 import { getSets } from '@/services/scoring';
+import { describeLive } from '@/services/referee';
 import {
   PlannedSlot, compareSchedule, formatMatchTime, formatMinutes, getRefereeSpread,
   getSlotTimes, parseTime, planSchedule, suggestDuration,
@@ -117,6 +118,7 @@ function ScheduleForm({
   const [breakStart, setBreakStart] = useState(settings?.break_start ?? '12:00');
   const [breakMinutes, setBreakMinutes] = useState(String(settings?.break_minutes ?? 60));
   const [referees, setReferees] = useState(settings?.referees ?? true);
+  const [refereeScoring, setRefereeScoring] = useState(settings?.referee_scoring ?? true);
 
   const planned = useMemo(() => planSchedule(matches, courts, referees), [matches, courts, referees]);
 
@@ -131,6 +133,7 @@ function ScheduleForm({
     break_start: hasBreak ? formatMinutes(breakAt ?? 0) : null,
     break_minutes: hasBreak ? breakMin : 0,
     referees,
+    referee_scoring: referees && refereeScoring,
   };
 
   let error: string | null = null;
@@ -166,6 +169,13 @@ function ScheduleForm({
         </>
       )}
       <SwitchRow label="Les équipes qui ne jouent pas arbitrent à tour de rôle" value={referees} onChange={setReferees} />
+      {referees && (
+        <SwitchRow
+          label="L'équipe qui arbitre envoie le score depuis l'appli"
+          value={refereeScoring}
+          onChange={setRefereeScoring}
+        />
+      )}
 
       {error ? <Text style={styles.warning}>{error}</Text> : (
         <View style={styles.summary}>
@@ -259,6 +269,9 @@ function ScheduleList({ matches, settings, poolNames, teamNames, onMatchPress }:
                   <Text style={styles.teams}>{name(a)} – {name(b)}</Text>
                   {finished && (
                     <Text style={styles.score}>{getSets(a, b).map(([x, y]) => `${x}–${y}`).join('  ')}</Text>
+                  )}
+                  {match.status === 'ongoing' && (
+                    <Text style={styles.live}>En direct : {describeLive(match.live_sets)}</Text>
                   )}
                   {match.referee_team_id ? (
                     <Text style={styles.referee}>Arbitre : {teamNames[match.referee_team_id] ?? '—'}</Text>
@@ -364,5 +377,6 @@ const styles = StyleSheet.create({
   context: { fontSize: theme.fontSize.xs, color: theme.colors.gray[600] },
   teams: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: theme.colors.gray[900] },
   score: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.bold, color: theme.colors.gray[900] },
+  live: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.bold, color: '#c62828' },
   referee: { fontSize: theme.fontSize.xs, color: theme.colors.gray[600] },
 });

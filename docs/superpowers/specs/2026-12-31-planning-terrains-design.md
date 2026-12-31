@@ -16,6 +16,13 @@ Les pratiques varient selon les clubs, donc l'option se désactive. Par défaut,
 
 En phase finale, les équipes éliminées sont souvent parties. L'appli ne désigne donc que des équipes sûrement présentes (match connu à venir, ou qui vient de se terminer) ; sinon, l'arbitre est à trouver sur place.
 
+### Score saisi par l'arbitre
+
+- Un joueur de l'équipe qui arbitre ouvre le match avec « Commencer à arbitrer » : score géant, un appui ajoute un point, « − » en retire un.
+- Le score en cours est visible en direct. Sans réseau, il est gardé sur le téléphone puis envoyé.
+- Une fois le score final envoyé, seul le club peut le corriger.
+- Le club peut désactiver l'option dans les réglages du planning.
+
 ## Règles du calcul (`src/services/schedule.ts`)
 
 - Une équipe n'est jamais attendue à deux endroits en même temps, arbitrage compris.
