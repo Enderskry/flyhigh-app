@@ -57,10 +57,23 @@ function createFakeSupabase() {
     }
   }
 
+  // Version réduite de save_match_score, pour les matchs de poule en un set.
+  // La vraie fonction est testée sur Postgres dans migration.test.js.
+  async function rpc(name, { p_match_id, p_sets }) {
+    if (name !== 'save_match_score') throw new Error(`RPC non simulée : ${name}`);
+    const [[a, b]] = p_sets;
+    for (const mt of db.match_teams.filter((row) => row.match_id === p_match_id)) {
+      const [own, other] = mt.side === 'team_a' ? [a, b] : [b, a];
+      Object.assign(mt, { score_set1: own, final_score: own, is_winner: own > other });
+    }
+    db.matches.find((row) => row.id === p_match_id).status = 'finished';
+    return { data: null, error: null };
+  }
+
   return {
     db,
     failures,
-    client: { from: (table) => new Query(table) },
+    client: { from: (table) => new Query(table), rpc },
   };
 }
 

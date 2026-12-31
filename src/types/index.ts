@@ -61,6 +61,7 @@ export interface Tournament {
   status: TournamentStatus;
   payment_method: PaymentMethod; 
   registration_deadline: string;
+  schedule_settings?: ScheduleSettings | null;
   created_at: string;
   updated_at: string;
 
@@ -125,10 +126,15 @@ export interface UpdateTeamData {
 }
 
 // Basé sur la table `matches`
-export type MatchType = 'pool' | 'round_16' | 'quarter' | 'semi' | 'final' | 'third_place';
+export type MatchType = 'pool' | 'round_32' | 'round_16' | 'quarter' | 'semi' | 'final' | 'third_place';
 export type MatchStatus = 'scheduled' | 'ongoing' | 'finished' | 'cancelled';
 
 export type ScoreFormat = '21_sec' | '25_sec' | '25_advantage';
+/** 1 = un seul set, 3 = deux sets gagnants */
+export type BestOf = 1 | 3;
+/** Points de l'équipe A puis de l'équipe B */
+export type SetScore = [number, number];
+export type BracketName = 'main' | 'consolation';
 
 export interface Pool {
   id: string;
@@ -137,6 +143,7 @@ export interface Pool {
   pool_name: string;
   pool_rank_start: number;
   score_format: ScoreFormat;
+  best_of: BestOf;
   created_at: string;
 }
 
@@ -149,8 +156,11 @@ export interface PoolTeam {
 export interface Standing {
   team_id: string;
   team_name: string;
+  pool_id?: string;
   wins: number;
   losses: number;
+  sets_for: number;
+  sets_against: number;
   points_for: number;
   points_against: number;
   rank?: number;
@@ -173,9 +183,37 @@ export interface Match {
   // Ajouts Semaine 5
   pool_id?: string;
   score_format?: ScoreFormat;
+  best_of: BestOf;
+
+  // Tableau final (vides pour un match de poule)
+  bracket: BracketName | null;
+  bracket_position: number | null;
+
+  /** Équipe qui arbitre (vide si le club s'en charge) */
+  referee_team_id?: string | null;
+  /** Score du match en cours, compté par l'arbitre */
+  live_sets?: SetScore[] | null;
+  /** Joueur qui compte les points : les autres membres de son équipe sont bloqués */
+  referee_user_id?: string | null;
 
   // Relations
   match_teams?: MatchTeam[];
+}
+
+/** Réglages du planning, gardés avec le tournoi */
+export interface ScheduleSettings {
+  courts: number;
+  /** « 09:00 » */
+  start: string;
+  /** Minutes entre deux débuts de match sur un terrain */
+  duration: number;
+  /** « 12:00 », ou null sans pause */
+  break_start: string | null;
+  break_minutes: number;
+  /** Les équipes qui ne jouent pas arbitrent à tour de rôle */
+  referees: boolean;
+  /** L'équipe qui arbitre envoie le score depuis l'application */
+  referee_scoring?: boolean;
 }
 
 // Basé sur la table `match_teams`
@@ -214,7 +252,9 @@ export type NotificationType =
   | 'result'
   | 'cancellation'
   | 'payment_confirmed'
-  | 'team_invite';
+  | 'team_invite'
+  | 'schedule'
+  | 'next_match';
 
 export interface Notification {
   id: string;

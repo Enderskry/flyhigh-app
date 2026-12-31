@@ -24,7 +24,9 @@
     "expo-camera": "~17.0.10",
     "expo-clipboard": "~8.0.8",
     "expo-image-picker": "~17.0.10",
+    "expo-keep-awake": "~15.0.8",
     "expo-location": "~19.0.8",
+    "expo-screen-orientation": "~9.0.8",
     "expo-status-bar": "~3.0.9",
     "lucide-react-native": "^0.548.0",
     "react": "19.1.0",
@@ -41,6 +43,7 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/react": "~19.1.0",
     "agentation": "^3.0.2",
     "babel-plugin-module-resolver": "^5.0.2",

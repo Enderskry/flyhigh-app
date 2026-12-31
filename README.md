@@ -14,6 +14,12 @@ Les **clubs** créent et pilotent leurs tournois ; les **joueurs** s'inscrivent 
 
 *Captures de la version web, avec des données de démonstration.*
 
+## Essayer l'application
+
+📱 **[Télécharger l'APK Android](https://github.com/Enderskry/flyhigh-app/releases/latest/download/flyhigh.apk)**
+
+Ouvrir le lien sur un téléphone Android, autoriser l'installation depuis cette source, puis créer un compte joueur ou club dans l'application.
+
 ## Fonctionnalités
 
 **Joueurs**
@@ -26,8 +32,12 @@ Les **clubs** créent et pilotent leurs tournois ; les **joueurs** s'inscrivent 
 **Clubs**
 - Création de tournois
 - Génération de poules équilibrées et du calendrier des matchs
-- Saisie des scores et calcul des classements
-- Seconde phase de reclassement, puis classement final
+- Matchs en 1 set ou en 2 sets gagnants, scores et classements
+- Tableau final de 4, 8 ou 16 équipes avec consolante, ou poules de reclassement
+- Planning par terrain, avec arbitrage réparti entre les équipes et gestion des retards
+- Classement final
+- Tableau de score géant pour l'équipe qui arbitre, avec score en direct, même après une coupure réseau
+- Notifications dans l'application : horaires, adversaires et résultats
 - Partage d'un tournoi par lien, avec ouverture dans l'application
 
 ## Stack technique
@@ -42,6 +52,7 @@ Les **clubs** créent et pilotent leurs tournois ; les **joueurs** s'inscrivent 
 ## Points techniques
 
 - **Génération des matchs** : chaque équipe affronte toutes celles de sa poule, avec un ordre qui évite autant que possible plus de deux matchs consécutifs par équipe ([`matches.ts`](src/services/matches.ts)).
+- **Tableau final** : têtes de série, équipes d'une même poule séparées au premier tour, passage automatique au tour suivant dans une seule transaction SQL ([`bracket.ts`](src/services/bracket.ts)).
 - **Finalisation relançable** : après une erreur, elle peut être relancée sans compter deux fois les statistiques.
 - **Règles garanties par la base** : limite de places, champs protégés et codes d'invitation privés sont gérés par des triggers et des règles RLS ([`migrations`](supabase/migrations)).
 - **Temps réel** : les abonnements Supabase Realtime actualisent les matchs et les membres d'une équipe.
@@ -68,7 +79,7 @@ npm run typecheck   # types
 npm test            # tests unitaires
 ```
 
-Les tests couvrent les poules, les classements, la finalisation et les inscriptions. La CI les lance à chaque push et compile l'application pour Android et le web.
+Les tests couvrent les poules, les sets, le tableau final, le planning, les classements, la finalisation, les inscriptions et les comptes club. Les fonctions SQL sont testées sur un Postgres embarqué (PGlite). La CI lance tout à chaque push et compile l'application pour Android et le web.
 
 ## Structure
 

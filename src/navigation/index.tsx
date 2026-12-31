@@ -28,6 +28,8 @@ import ClubTournamentDetailScreen from '@/screens/club/ClubTournamentDetailScree
 import ClubMatchManagementScreen from '@/screens/club/ClubMatchManagementScreen';
 import TournamentMatchesScreen from '@/screens/tournament/TournamentMatchesScreen';
 import EditProfileScreen from '@/screens/profile/EditProfileScreen';
+import RefereeScreen from '@/screens/referee/RefereeScreen';
+import NotificationsScreen from '@/screens/notifications/NotificationsScreen';
 
 import { useAuthStore } from '@/stores/authStore';
 
@@ -35,6 +37,7 @@ export type RootStackParamList = {
   TournamentDetail: { tournamentId: string };
   ClubMatchManagement: { tournamentId: string };
   TournamentMatches: { tournamentId: string; teamId: string };
+  Referee: { matchId: string };
   EditProfile: undefined;
 };
 
@@ -166,6 +169,8 @@ export function AppNavigation() {
             <Stack.Screen name="ClubTournamentDetail" component={ClubTournamentDetailScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="ClubMatchManagement" component={ClubMatchManagementScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="TournamentMatches" component={TournamentMatchesScreen} options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name="Referee" component={RefereeScreen} options={{ headerShown: false, presentation: 'card' }} />
+            <Stack.Screen name={SCREEN_NAMES.NOTIFICATIONS} component={NotificationsScreen} options={{ headerShown: false, presentation: 'card' }} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} options={{ headerShown: false, presentation: 'card' }} />
           </>
         )}

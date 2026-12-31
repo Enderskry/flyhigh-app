@@ -11,6 +11,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Calendar, MapPin, Users, Trophy, ChevronRight } from 'lucide-react-native';
+import { format, parseISO } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { TOURNAMENT_TYPES } from '@/utils/constants';
+import { TournamentType } from '@/types';
+import NotificationBell from '@/components/ui/NotificationBell';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
@@ -104,7 +109,9 @@ export default function MyTournamentsScreen({ navigation }: any) {
     });
   };
 
-  const renderRegistrationCard = ({ item }: { item: any }) => (
+  const renderRegistrationCard = ({ item }: { item: any }) => {
+    const type = TOURNAMENT_TYPES[item.tournament?.tournament_type as TournamentType];
+    return (
     <TouchableOpacity
       style={styles.card}
       onPress={() => handleTournamentPress(item)}
@@ -115,11 +122,13 @@ export default function MyTournamentsScreen({ navigation }: any) {
         <View style={styles.tournamentInfo}>
           <Text style={styles.tournamentName}>{item.tournament?.title || 'Tournoi'}</Text>
           <View style={styles.typeRow}>
-            <View style={[styles.typeBadge, { backgroundColor: getTypeColor(item.tournament?.type) }]}>
-              <Text style={styles.typeText}>{getTypeEmoji(item.tournament?.type)} {item.tournament?.type}</Text>
-            </View>
-            <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
-              <Text style={styles.statusText}>{getStatusLabel(item.status)}</Text>
+            {type && (
+              <View style={[styles.typeBadge, { backgroundColor: type.color + '20' }]}>
+                <Text style={styles.typeText}>{type.emoji} {type.label}</Text>
+              </View>
+            )}
+            <View style={[styles.statusBadge, { backgroundColor: item.is_confirmed ? '#E8F5E9' : '#FFF9C4' }]}>
+              <Text style={styles.statusText}>{item.is_confirmed ? '✓ Confirmée' : '⏳ En attente'}</Text>
             </View>
           </View>
         </View>
@@ -130,13 +139,15 @@ export default function MyTournamentsScreen({ navigation }: any) {
         <View style={styles.infoRow}>
           <Calendar size={16} color={theme.colors.gray[600]} />
           <Text style={styles.infoText}>
-            {item.tournament?.date ? new Date(item.tournament.date).toLocaleDateString('fr-FR') : 'Date à confirmer'}
+            {item.tournament?.tournament_date
+              ? format(parseISO(item.tournament.tournament_date), 'EEEE d MMMM yyyy', { locale: fr })
+              : 'Date à confirmer'}
           </Text>
         </View>
 
         <View style={styles.infoRow}>
           <MapPin size={16} color={theme.colors.gray[600]} />
-          <Text style={styles.infoText}>{item.tournament?.location || 'Lieu à confirmer'}</Text>
+          <Text style={styles.infoText}>{item.tournament?.venue_name || 'Lieu à confirmer'}</Text>
         </View>
 
         <View style={styles.infoRow}>
@@ -161,7 +172,8 @@ export default function MyTournamentsScreen({ navigation }: any) {
         </View>
       </TouchableOpacity>
     </TouchableOpacity>
-  );
+    );
+  };
 
   const renderEmptyState = () => (
     <View style={styles.emptyState}>
@@ -185,7 +197,10 @@ export default function MyTournamentsScreen({ navigation }: any) {
     <SafeAreaView style={commonStyles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={commonStyles.title}>Mes Tournois</Text>
+        <View style={styles.titleRow}>
+          <Text style={commonStyles.title}>Mes Tournois</Text>
+          <NotificationBell />
+        </View>
         <Text style={styles.subtitle}>{registrations.length} inscription(s)</Text>
       </View>
 
@@ -211,44 +226,8 @@ export default function MyTournamentsScreen({ navigation }: any) {
   );
 }
 
-// Helpers
-const getTypeEmoji = (type?: string) => {
-  switch (type) {
-    case 'Beach': return '🏖️';
-    case 'Green': return '🌱';
-    case 'Salle': return '🏢';
-    default: return '🏐';
-  }
-};
-
-const getTypeColor = (type?: string) => {
-  switch (type) {
-    case 'Beach': return '#FFF3E0';
-    case 'Green': return '#E8F5E9';
-    case 'Salle': return '#E3F2FD';
-    default: return theme.colors.gray[100];
-  }
-};
-
-const getStatusLabel = (status?: string) => {
-  switch (status) {
-    case 'confirmed': return '✓ Confirmée';
-    case 'pending': return '⏳ En attente';
-    case 'cancelled': return '✗ Annulée';
-    default: return 'En attente';
-  }
-};
-
-const getStatusColor = (status?: string) => {
-  switch (status) {
-    case 'confirmed': return '#E8F5E9';
-    case 'pending': return '#FFF9C4';
-    case 'cancelled': return '#FFEBEE';
-    default: return theme.colors.gray[100];
-  }
-};
-
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   header: {
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.md,

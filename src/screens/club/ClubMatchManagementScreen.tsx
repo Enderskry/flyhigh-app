@@ -1,38 +1,61 @@
 // src/screens/club/ClubMatchManagementScreen.tsx
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, TextInput, Dimensions,
+  ActivityIndicator, Alert, TextInput, Switch,
 } from 'react-native';
-
-const SCREEN_WIDTH = Dimensions.get('window').width;
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { ArrowLeft, Play, Plus, Trophy } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { supabase } from '@/services/supabase';
-import { matchesService } from '@/services/matches';
-import { PoolWithDetails, MatchWithTeams } from '@/types';
+import { matchesService, MatchRules, getPoolSizes, suggestPoolCount } from '@/services/matches';
+import { getMatchLabel, getQualifierOptions, MAX_CONSOLATION_TEAMS } from '@/services/bracket';
+import { BEST_OF_LABELS, SCORE_FORMAT_LABELS, getSets } from '@/services/scoring';
+import { BestOf, PoolWithDetails, MatchWithTeams, ScheduleSettings, ScoreFormat, SetScore } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import ScoreEntryModal from '@/components/match/ScoreEntryModal';
+import BracketView from '@/components/match/BracketView';
+import SchedulePanel from '@/components/match/SchedulePanel';
+import ChoiceChips from '@/components/ui/ChoiceChips';
+import { applyLive, useMatchesRealtime } from '@/hooks/useMatchesRealtime';
+import { describeLive } from '@/services/referee';
+
+type Tab = 'pools' | 'final' | 'schedule';
+type SecondPhase = 'bracket' | 'pools';
+
+const allFinished = (matches: MatchWithTeams[]) =>
+  matches.length > 0 && matches.every((m) => m.status === 'finished');
+
+const showError = (text1: string, err?: any) =>
+  Toast.show({ type: 'error', text1, text2: err?.message, position: 'bottom' });
 
 export default function ClubMatchManagementScreen({ route, navigation }: any) {
   const { tournamentId } = route.params;
 
-  const [activePhase, setActivePhase] = useState<1 | 2>(1);
+  const [activeTab, setActiveTab] = useState<Tab>('pools');
   const [phase1Pools, setPhase1Pools] = useState<PoolWithDetails[]>([]);
   const [phase2Pools, setPhase2Pools] = useState<PoolWithDetails[]>([]);
+  const [bracketMatches, setBracketMatches] = useState<MatchWithTeams[]>([]);
   const [registeredTeamIds, setRegisteredTeamIds] = useState<string[]>([]);
-  const [numPools, setNumPools] = useState('3');
   const [loading, setLoading] = useState(true);
-  const [phase1Done, setPhase1Done] = useState(false);
-  const [phase2Done, setPhase2Done] = useState(false);
-  const [phase2Exists, setPhase2Exists] = useState(false);
+  const [working, setWorking] = useState(false);
   const [isFinalized, setIsFinalized] = useState(false);
-  const [finalizing, setFinalizing] = useState(false);
+  const [schedule, setSchedule] = useState<{ settings: ScheduleSettings | null; date: string; start: string }>(
+    { settings: null, date: '', start: '09:00' });
   const [selectedMatch, setSelectedMatch] = useState<MatchWithTeams | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
+
+  // Réglages des poules
+  const [numPools, setNumPools] = useState('3');
+  const [poolRules, setPoolRules] = useState<MatchRules>({ bestOf: 1, scoreFormat: '21_sec' });
+
+  // Réglages de la seconde phase
+  const [secondPhase, setSecondPhase] = useState<SecondPhase>('bracket');
+  const [qualifiersChoice, setQualifiersChoice] = useState<number | null>(null);
+  const [consolation, setConsolation] = useState(true);
+  const [finalRules, setFinalRules] = useState<MatchRules>({ bestOf: 1, scoreFormat: '25_advantage' });
 
   useFocusEffect(
     useCallback(() => {
@@ -40,114 +63,154 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
     }, [])
   );
 
+  const refreshMatches = async () => {
+    const [p1, p2, bracket] = await Promise.all([
+      matchesService.getPoolsWithDetails(tournamentId, 1),
+      matchesService.getPoolsWithDetails(tournamentId, 2),
+      matchesService.getBracketMatches(tournamentId),
+    ]);
+    setPhase1Pools(p1);
+    setPhase2Pools(p2);
+    setBracketMatches(bracket);
+  };
+
+  // Les scores envoyés par les équipes qui arbitrent arrivent en direct
+  useMatchesRealtime(
+    tournamentId,
+    () => refreshMatches().catch((err) => console.error('[realtime] error:', err)),
+    (live) => {
+      const update = (pools: PoolWithDetails[]) => pools.map((p) => ({ ...p, matches: applyLive(p.matches, live) }));
+      setPhase1Pools(update);
+      setPhase2Pools(update);
+      setBracketMatches((current) => applyLive(current, live));
+    }
+  );
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const { data: regs } = await supabase
-        .from('registrations')
-        .select('team_id')
-        .eq('tournament_id', tournamentId)
-        .eq('is_confirmed', true);
-
-      setRegisteredTeamIds(regs?.map((r: any) => r.team_id) ?? []);
-
-      const [p1, p2] = await Promise.all([
-        matchesService.getPoolsWithDetails(tournamentId, 1),
-        matchesService.getPoolsWithDetails(tournamentId, 2),
+      const [{ data: regs, error: regsError }, { data: tournament, error: tournamentError }] = await Promise.all([
+        supabase.from('registrations').select('team_id')
+          .eq('tournament_id', tournamentId).eq('is_confirmed', true),
+        supabase.from('tournaments').select('*').eq('id', tournamentId).single(),
+        refreshMatches(),
       ]);
+      if (regsError) throw regsError;
+      if (tournamentError) throw tournamentError;
 
-      setPhase1Pools(p1);
-      setPhase2Pools(p2);
-      setPhase2Exists(p2.length > 0);
-
-      if (p1.length > 0) {
-        const done = await matchesService.allMatchesFinished(tournamentId, 1);
-        setPhase1Done(done);
-      }
-      if (p2.length > 0) {
-        const done2 = await matchesService.allMatchesFinished(tournamentId, 2);
-        setPhase2Done(done2);
-      }
-
-      const { data: tournament } = await supabase
-        .from('tournaments')
-        .select('status')
-        .eq('id', tournamentId)
-        .single();
+      const teamIds = regs?.map((r: any) => r.team_id) ?? [];
+      setRegisteredTeamIds(teamIds);
+      setNumPools(String(suggestPoolCount(teamIds.length)));
       setIsFinalized(tournament?.status === 'finished');
+      setSchedule({
+        settings: tournament?.schedule_settings ?? null,
+        date: tournament?.tournament_date ?? '',
+        start: tournament?.start_time ?? '09:00',
+      });
     } catch (err) {
       console.error('[loadData] error:', err);
-      Toast.show({ type: 'error', text1: 'Erreur de chargement', position: 'bottom' });
+      showError('Erreur de chargement');
     } finally {
       setLoading(false);
     }
   };
 
-  const isValidPoolCount = (n: number): boolean => {
-    const maxPools = Math.floor(registeredTeamIds.length / 2);
-    if (n >= 1 && n <= maxPools) return true;
-    Toast.show({
-      type: 'error',
-      text1: 'Nombre de poules invalide',
-      text2: maxPools < 1
-        ? 'Il faut au moins 2 équipes inscrites'
-        : `Entre 1 et ${maxPools} (2 équipes minimum par poule)`,
-      position: 'bottom',
-    });
-    return false;
-  };
+  const hasBracket = bracketMatches.length > 0;
+  const hasPhase2 = hasBracket || phase2Pools.length > 0;
+  const phase1Done = phase1Pools.length > 0 && phase1Pools.every((p) => allFinished(p.matches));
+  const phase2Done = hasBracket
+    ? allFinished(bracketMatches)
+    : phase2Pools.length > 0 && phase2Pools.every((p) => allFinished(p.matches));
 
-  const handleGeneratePhase1 = async () => {
-    const n = parseInt(numPools, 10);
-    if (!isValidPoolCount(n)) return;
-    setLoading(true);
+  const poolCount = parseInt(numPools, 10);
+  const maxPools = Math.floor(registeredTeamIds.length / 2);
+  const isPoolCountValid = poolCount >= 1 && poolCount <= maxPools;
+
+  // Aperçu du tableau, à partir du classement des poules
+  const standings = useMemo(() => matchesService.rankAcrossPools(phase1Pools), [phase1Pools]);
+  const { options: qualifierOptions, suggested } = getQualifierOptions(standings.length);
+  const qualifiers = qualifiersChoice ?? suggested;
+  const othersCount = standings.length - qualifiers;
+  const canHaveConsolation = othersCount >= 2 && othersCount <= MAX_CONSOLATION_TEAMS;
+  const previewPairs = useMemo(() => {
+    if (!phase1Done || standings.length < 2) return [];
+    return matchesService.prepareBracket(standings, qualifiers, consolation, finalRules)
+      .filter((draft) => draft.team_a && draft.team_b);
+  }, [phase1Done, standings, qualifiers, consolation, finalRules]);
+  // Planning : tous les matchs du tournoi, toutes phases confondues
+  const allPools = useMemo(() => [...phase1Pools, ...phase2Pools], [phase1Pools, phase2Pools]);
+  const allMatches = useMemo(
+    () => [...allPools.flatMap((p) => p.matches), ...bracketMatches], [allPools, bracketMatches]);
+  const poolNames = Object.fromEntries(allPools.map((p) => [p.id, p.pool_name]));
+  const teamNames = Object.fromEntries(allPools.flatMap((p) => p.teams.map((t) => [t.id, t.team_name])));
+
+  const teamName = (teamId: string | null) =>
+    standings.find((s) => s.team_id === teamId)?.team_name ?? '—';
+
+  const runAction = async (action: () => Promise<unknown>, success: string, failure: string) => {
+    setWorking(true);
     try {
-      const pools = await matchesService.generatePools(tournamentId, 1, registeredTeamIds, n);
-      for (const pool of pools) {
-        await matchesService.generateMatches(pool.id, pool.score_format, pool.tournament_id);
-      }
-      Toast.show({ type: 'success', text1: 'Poules Phase 1 générées', position: 'bottom' });
+      await action();
+      Toast.show({ type: 'success', text1: success, position: 'bottom' });
     } catch (err) {
-      console.error('[handleGeneratePhase1] error:', err);
-      Toast.show({ type: 'error', text1: 'Erreur lors de la génération', position: 'bottom' });
+      console.error(`${failure} :`, err);
+      showError(failure, err);
+    }
+    try {
+      await refreshMatches();
+    } catch {
+      showError('Erreur de chargement');
     } finally {
-      await loadData();
+      setWorking(false);
     }
   };
 
-  const handleGeneratePhase2 = async () => {
-    const n = parseInt(numPools, 10);
-    if (!isValidPoolCount(n)) return;
-    Alert.alert(
-      'Générer Phase 2',
-      `Créer ${n} poules de reclassement ?`,
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Générer',
-          onPress: async () => {
-            try {
-              await matchesService.generatePhase2(tournamentId, n);
-              setActivePhase(2);
-              await silentRefreshPools();
-              Toast.show({ type: 'success', text1: 'Phase 2 générée !', position: 'bottom' });
-            } catch (err) {
-              console.error('[handleGeneratePhase2] error:', err);
-              Toast.show({ type: 'error', text1: 'Erreur génération Phase 2', position: 'bottom' });
-            }
-          },
-        },
-      ]
-    );
+  const handleGeneratePhase1 = () => runAction(async () => {
+    const pools = await matchesService.generatePools(tournamentId, 1, registeredTeamIds, poolCount, poolRules);
+    for (const pool of pools) {
+      await matchesService.generateMatches(pool.id, pool.score_format, tournamentId, pool.best_of);
+    }
+  }, 'Poules créées', 'Erreur lors de la création des poules');
+
+  const handleLaunchSecondPhase = () => secondPhase === 'bracket'
+    ? runAction(
+      () => matchesService.launchBracket(tournamentId, qualifiers, consolation, finalRules),
+      'Tableau final lancé', "Le tableau n'a pas pu être lancé")
+    : runAction(
+      () => matchesService.generatePhase2(tournamentId, poolCount, finalRules),
+      'Poules de reclassement créées', 'Erreur lors de la création des poules');
+
+  const handleCancelBracket = () => {
+    Alert.alert('Annuler le tableau', 'Les poules et leurs scores sont conservés.', [
+      { text: 'Retour', style: 'cancel' },
+      {
+        text: 'Annuler le tableau',
+        style: 'destructive',
+        onPress: () => runAction(
+          () => matchesService.cancelBracket(tournamentId),
+          'Tableau annulé', "Le tableau n'a pas pu être annulé"),
+      },
+    ]);
   };
 
+  const handleSaveSchedule: React.ComponentProps<typeof SchedulePanel>['onSave'] = (settings, planned) =>
+    runAction(async () => {
+      await matchesService.saveSchedule(tournamentId, schedule.date, settings, planned);
+      setSchedule((current) => ({ ...current, settings }));
+    }, 'Planning enregistré', "Le planning n'a pas pu être enregistré");
+
+  const handleShiftSchedule = (minutes: number) => runAction(
+    () => matchesService.shiftSchedule(tournamentId, minutes),
+    minutes > 0 ? `Matchs retardés de ${minutes} min` : `Matchs avancés de ${-minutes} min`,
+    "Le planning n'a pas pu être décalé");
+
   const handleMatchPress = (match: MatchWithTeams) => {
-    if (isFinalized) {
+    const locked = isFinalized
+      ? 'Tournoi finalisé'
+      : hasBracket && !match.bracket ? 'Tableau final déjà lancé' : null;
+    if (locked) {
       Toast.show({
-        type: 'info',
-        text1: 'Tournoi finalisé',
-        text2: 'Les scores ne sont plus modifiables',
-        position: 'bottom',
+        type: 'info', text1: locked, text2: 'Ces scores ne sont plus modifiables', position: 'bottom',
       });
       return;
     }
@@ -155,27 +218,16 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
     setModalVisible(true);
   };
 
-  const silentRefreshPools = async () => {
-    try {
-      const [p1, p2] = await Promise.all([
-        matchesService.getPoolsWithDetails(tournamentId, 1),
-        matchesService.getPoolsWithDetails(tournamentId, 2),
-      ]);
-      setPhase1Pools(p1);
-      setPhase2Pools(p2);
-      setPhase2Exists(p2.length > 0);
-      if (p1.length > 0) {
-        const done = await matchesService.allMatchesFinished(tournamentId, 1);
-        setPhase1Done(done);
-      }
-      if (p2.length > 0) {
-        const done2 = await matchesService.allMatchesFinished(tournamentId, 2);
-        setPhase2Done(done2);
-      }
-    } catch {}
+  // Une erreur remonte à la fenêtre de saisie, qui l'affiche
+  const handleSaveScore = async (matchId: string, sets: SetScore[]) => {
+    await matchesService.saveScore(matchId, sets);
+    Toast.show({
+      type: 'success', text1: sets.length > 0 ? 'Score enregistré' : 'Score effacé', position: 'bottom',
+    });
+    refreshMatches().catch(() => showError('Erreur de chargement'));
   };
 
-  const handleFinalizeTournament = async () => {
+  const handleFinalizeTournament = () => {
     Alert.alert(
       'Finaliser le tournoi',
       'Cette action est irréversible. Les classements finaux seront calculés et les statistiques des équipes mises à jour.',
@@ -184,41 +236,13 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
         {
           text: 'Finaliser',
           style: 'destructive',
-          onPress: async () => {
-            setFinalizing(true);
-            try {
-              await matchesService.finalizeTournament(tournamentId);
-              setIsFinalized(true);
-              Toast.show({ type: 'success', text1: 'Tournoi finalisé !', text2: 'Les classements ont été enregistrés.', position: 'bottom' });
-            } catch (err: any) {
-              Toast.show({ type: 'error', text1: 'Erreur', text2: err.message, position: 'bottom' });
-            } finally {
-              setFinalizing(false);
-            }
-          },
+          onPress: () => runAction(async () => {
+            await matchesService.finalizeTournament(tournamentId);
+            setIsFinalized(true);
+          }, 'Tournoi finalisé', "Le tournoi n'a pas pu être finalisé"),
         },
       ]
     );
-  };
-
-  const handleSaveScore = async (
-    matchId: string, teamAId: string, scoreA: number,
-    teamBId: string, scoreB: number
-  ) => {
-    try {
-      await matchesService.saveScore(matchId, teamAId, scoreA, teamBId, scoreB);
-      await silentRefreshPools();
-      Toast.show({ type: 'success', text1: 'Score enregistré', position: 'bottom' });
-    } catch {
-      Toast.show({ type: 'error', text1: 'Erreur enregistrement', position: 'bottom' });
-    }
-  };
-
-    const pagerRef = useRef<ScrollView>(null);
-
-  const goToPhase = (phase: 1 | 2) => {
-    setActivePhase(phase);
-    pagerRef.current?.scrollTo({ x: (phase - 1) * SCREEN_WIDTH, animated: true });
   };
 
   if (loading) {
@@ -229,71 +253,92 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
     );
   }
 
+  const poolCountInput = (
+    <>
+      <View style={styles.numPoolsRow}>
+        <Text style={styles.numPoolsLabel}>Nombre de poules :</Text>
+        <TextInput
+          style={styles.numPoolsInput}
+          value={numPools}
+          onChangeText={setNumPools}
+          keyboardType="number-pad"
+          maxLength={2}
+          accessibilityLabel="Nombre de poules"
+        />
+      </View>
+      <Text style={isPoolCountValid ? styles.hint : styles.warningText}>
+        {isPoolCountValid
+          ? describePools(registeredTeamIds.length, poolCount)
+          : maxPools < 1 ? 'Il faut au moins 2 équipes inscrites' : `Choisis entre 1 et ${maxPools} poules`}
+      </Text>
+    </>
+  );
+
+  const canLaunch = secondPhase === 'bracket' ? previewPairs.length > 0 : isPoolCountValid;
+
   return (
     <SafeAreaView style={commonStyles.container}>
-      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} accessibilityLabel="Retour">
           <ArrowLeft size={24} color={theme.colors.gray[900]} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Gestion des matchs</Text>
         <View style={{ width: 40 }} />
       </View>
 
-      {/* Onglets Phase 1 / Phase 2 */}
       <View style={styles.tabs}>
-        {([1, 2] as const).map((phase) => (
+        {([
+          ['pools', 'Poules'],
+          ['final', phase2Pools.length > 0 ? 'Reclassement' : 'Phase finale'],
+          ['schedule', 'Planning'],
+        ] as const).map(([tab, label]) => (
           <TouchableOpacity
-            key={phase}
-            style={[styles.tab, activePhase === phase && styles.tabActive]}
-            onPress={() => goToPhase(phase)}
+            key={tab}
+            style={[styles.tab, activeTab === tab && styles.tabActive]}
+            onPress={() => setActiveTab(tab)}
           >
-            <Text style={[styles.tabText, activePhase === phase && styles.tabTextActive]}>
-              Phase {phase}
-            </Text>
+            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>{label}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {/* Pager horizontal */}
-      <ScrollView
-        ref={pagerRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onMomentumScrollEnd={(e) => {
-          const page = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-          setActivePhase(page === 0 ? 1 : 2);
-        }}
-        style={{ flex: 1 }}
-      >
-        {/* Page Phase 1 */}
-        <ScrollView style={{ width: SCREEN_WIDTH }} showsVerticalScrollIndicator={false}>
+      {activeTab === 'schedule' ? (
+        <ScrollView key="schedule" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <SchedulePanel
+            matches={allMatches}
+            poolNames={poolNames}
+            teamNames={teamNames}
+            settings={schedule.settings}
+            tournamentDate={schedule.date}
+            tournamentStart={schedule.start}
+            readOnly={isFinalized}
+            working={working}
+            onSave={handleSaveSchedule}
+            onShift={handleShiftSchedule}
+            onMatchPress={handleMatchPress}
+          />
+          <View style={{ height: 100 }} />
+        </ScrollView>
+      ) : activeTab === 'pools' ? (
+        <ScrollView key="phase1" showsVerticalScrollIndicator={false}>
           {phase1Pools.length === 0 && (
             <View style={styles.generateSection}>
               <Trophy size={40} color={theme.colors.primary} />
               <Text style={styles.generateTitle}>{registeredTeamIds.length} équipes inscrites</Text>
-              <View style={styles.numPoolsRow}>
-                <Text style={styles.numPoolsLabel}>Nombre de poules :</Text>
-                <TextInput
-                  style={styles.numPoolsInput}
-                  value={numPools}
-                  onChangeText={setNumPools}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                />
-              </View>
-              <TouchableOpacity style={styles.generateBtn} onPress={handleGeneratePhase1}>
-                <Plus size={20} color={theme.colors.white} />
-                <Text style={styles.generateBtnText}>Générer les poules</Text>
-              </TouchableOpacity>
+              {poolCountInput}
+              <RulesPicker rules={poolRules} onChange={setPoolRules} />
+              <ActionButton
+                label="Créer les poules"
+                onPress={handleGeneratePhase1}
+                disabled={!isPoolCountValid}
+                working={working}
+              />
             </View>
           )}
-          {phase1Done && !phase2Exists && phase1Pools.length > 0 && (
-            <TouchableOpacity style={styles.phase2Banner} onPress={() => goToPhase(2)}>
+          {phase1Done && !hasPhase2 && !isFinalized && (
+            <TouchableOpacity style={styles.phase2Banner} onPress={() => setActiveTab('final')}>
               <Play size={20} color={theme.colors.white} />
-              <Text style={styles.phase2BannerText}>Phase 1 terminée — Générer Phase 2 →</Text>
+              <Text style={styles.phase2BannerText}>Poules terminées : préparer la suite</Text>
             </TouchableOpacity>
           )}
           {phase1Pools.map((pool) => (
@@ -301,63 +346,102 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
           ))}
           <View style={{ height: 100 }} />
         </ScrollView>
-
-        {/* Page Phase 2 */}
-        <ScrollView style={{ width: SCREEN_WIDTH }} showsVerticalScrollIndicator={false}>
-          {phase2Pools.length === 0 && (
+      ) : (
+        <ScrollView key="phase2" showsVerticalScrollIndicator={false}>
+          {!hasPhase2 && !phase1Done && (
             <View style={styles.generateSection}>
-              <Trophy size={40} color={theme.colors.primary} />
-              <Text style={styles.generateTitle}>Générer le reclassement</Text>
-              <View style={styles.numPoolsRow}>
-                <Text style={styles.numPoolsLabel}>Nombre de poules :</Text>
-                <TextInput
-                  style={styles.numPoolsInput}
-                  value={numPools}
-                  onChangeText={setNumPools}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                />
-              </View>
-              <TouchableOpacity
-                style={[styles.generateBtn, !phase1Done && styles.generateBtnDisabled]}
-                onPress={handleGeneratePhase2}
-                disabled={!phase1Done}
-              >
-                <Plus size={20} color={theme.colors.white} />
-                <Text style={styles.generateBtnText}>Générer Phase 2</Text>
-              </TouchableOpacity>
-              {!phase1Done && (
-                <Text style={styles.warningText}>
-                  Tous les matchs Phase 1 doivent être terminés
-                </Text>
-              )}
+              <Trophy size={40} color={theme.colors.gray[400]} />
+              <Text style={styles.generateTitle}>Termine d'abord les poules</Text>
+              <Text style={styles.hint}>La phase finale se prépare quand tous les matchs de poule ont un score.</Text>
             </View>
+          )}
+          {!hasPhase2 && phase1Done && !isFinalized && (
+            <View style={styles.generateSection}>
+              <ChoiceChips<SecondPhase>
+                label="Suite du tournoi"
+                value={secondPhase}
+                onChange={setSecondPhase}
+                options={[
+                  { value: 'bracket', label: 'Tableau final' },
+                  { value: 'pools', label: 'Poules de reclassement' },
+                ]}
+              />
+              {secondPhase === 'bracket' ? (
+                <>
+                  <ChoiceChips
+                    label="Équipes qualifiées"
+                    value={qualifiers}
+                    onChange={setQualifiersChoice}
+                    options={qualifierOptions.map((n) => ({ value: n, label: String(n) }))}
+                  />
+                  {canHaveConsolation && (
+                    <View style={styles.switchRow}>
+                      <Text style={styles.switchLabel}>Consolante pour les {othersCount} autres équipes</Text>
+                      <Switch
+                        value={consolation}
+                        onValueChange={setConsolation}
+                        accessibilityLabel="Consolante"
+                      />
+                    </View>
+                  )}
+                </>
+              ) : poolCountInput}
+              <RulesPicker rules={finalRules} onChange={setFinalRules} />
+              {secondPhase === 'bracket' && (
+                <View style={styles.preview}>
+                  <Text style={styles.subTitle}>Premiers matchs</Text>
+                  {previewPairs.map((draft) => (
+                    <View key={`${draft.bracket}-${draft.match_number}`} style={styles.previewMatch}>
+                      <Text style={styles.hint}>{getMatchLabel(draft)}</Text>
+                      <Text style={styles.previewTeams}>
+                        {teamName(draft.team_a)} – {teamName(draft.team_b)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              <ActionButton
+                label={secondPhase === 'bracket' ? 'Lancer le tableau' : 'Créer les poules'}
+                onPress={handleLaunchSecondPhase}
+                disabled={!canLaunch}
+                working={working}
+              />
+            </View>
+          )}
+          {hasBracket && (
+            <>
+              <BracketView matches={bracketMatches} bracket="main" onMatchPress={handleMatchPress} />
+              <BracketView matches={bracketMatches} bracket="consolation" onMatchPress={handleMatchPress} />
+              {bracketMatches.every((m) => m.status === 'scheduled') && (
+                <TouchableOpacity style={styles.cancelBtn} onPress={handleCancelBracket} disabled={working}>
+                  <Text style={styles.cancelBtnText}>Annuler le tableau</Text>
+                </TouchableOpacity>
+              )}
+            </>
           )}
           {phase2Pools.map((pool) => (
             <PoolSection key={pool.id} pool={pool} onMatchPress={handleMatchPress} />
           ))}
           <View style={{ height: 100 }} />
         </ScrollView>
-      </ScrollView>
+      )}
 
-      {/* Bouton Finaliser le tournoi */}
-      {!isFinalized && (phase2Done || (phase1Done && !phase2Exists && phase1Pools.length > 0)) && (
+      {!isFinalized && (phase2Done || (phase1Done && !hasPhase2)) && (
         <View style={styles.finalizeBar}>
           <TouchableOpacity
-            style={[styles.finalizeBtn, finalizing && styles.finalizeBtnDisabled]}
+            style={[styles.finalizeBtn, !phase2Done && styles.finalizeBtnSecondary, working && styles.finalizeBtnDisabled]}
             onPress={handleFinalizeTournament}
-            disabled={finalizing}
+            disabled={working}
           >
-            {finalizing
-              ? <ActivityIndicator size="small" color={theme.colors.white} />
-              : <Text style={styles.finalizeBtnText}>🏆 Finaliser le tournoi</Text>
-            }
+            <Text style={[styles.finalizeBtnText, !phase2Done && styles.finalizeBtnTextSecondary]}>
+              {phase2Done ? 'Finaliser le tournoi' : 'Finaliser sans phase finale'}
+            </Text>
           </TouchableOpacity>
         </View>
       )}
       {isFinalized && (
         <View style={styles.finalizeBar}>
-          <Text style={styles.finalizedText}>✅ Tournoi finalisé</Text>
+          <Text style={styles.finalizedText}>Tournoi finalisé</Text>
         </View>
       )}
 
@@ -366,8 +450,57 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
         match={selectedMatch}
         onClose={() => setModalVisible(false)}
         onSave={handleSaveScore}
+        onReleaseReferee={async (matchId) => {
+          await matchesService.releaseRefereeing(matchId);
+          await refreshMatches();
+        }}
       />
     </SafeAreaView>
+  );
+}
+
+/** Ex. : « 6 - 5 - 5 équipes · 35 matchs » */
+function describePools(teamCount: number, numPools: number): string {
+  const sizes = getPoolSizes(teamCount, numPools);
+  const matchCount = sizes.reduce((total, n) => total + (n * (n - 1)) / 2, 0);
+  return `${sizes.join(' - ')} équipes · ${matchCount} match${matchCount > 1 ? 's' : ''}`;
+}
+
+function RulesPicker({ rules, onChange }: { rules: MatchRules; onChange: (rules: MatchRules) => void }) {
+  return (
+    <>
+      <ChoiceChips<BestOf>
+        label="Durée d'un match"
+        value={rules.bestOf}
+        onChange={(bestOf) => onChange({ ...rules, bestOf })}
+        options={([1, 3] as BestOf[]).map((value) => ({ value, label: BEST_OF_LABELS[value] }))}
+      />
+      <ChoiceChips<ScoreFormat>
+        label="Points par set"
+        value={rules.scoreFormat}
+        onChange={(scoreFormat) => onChange({ ...rules, scoreFormat })}
+        options={(Object.keys(SCORE_FORMAT_LABELS) as ScoreFormat[])
+          .map((value) => ({ value, label: SCORE_FORMAT_LABELS[value] }))}
+      />
+      {rules.bestOf === 3 && <Text style={styles.hint}>Le 3e set se joue en 15 points.</Text>}
+    </>
+  );
+}
+
+function ActionButton({ label, onPress, disabled, working }: {
+  label: string; onPress: () => void; disabled: boolean; working: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.generateBtn, (disabled || working) && styles.generateBtnDisabled]}
+      onPress={onPress}
+      disabled={disabled || working}
+    >
+      {working
+        ? <ActivityIndicator size="small" color={theme.colors.white} />
+        : <Plus size={20} color={theme.colors.white} />}
+      <Text style={styles.generateBtnText}>{label}</Text>
+    </TouchableOpacity>
   );
 }
 
@@ -395,10 +528,10 @@ function PoolSection({
             <Text style={styles.matchTeam} numberOfLines={1}>
               {(teamA as any)?.teams?.team_name ?? '—'}
             </Text>
-            <Text style={styles.matchScore}>
+            <Text style={[styles.matchScore, match.status === 'ongoing' && styles.matchLive]}>
               {finished
-                ? `${teamA?.score_set1 ?? 0} – ${teamB?.score_set1 ?? 0}`
-                : 'vs'}
+                ? getSets(teamA, teamB).map(([a, b]) => `${a}–${b}`).join('  ')
+                : match.status === 'ongoing' ? describeLive(match.live_sets) : 'vs'}
             </Text>
             <Text style={[styles.matchTeam, { textAlign: 'right' }]} numberOfLines={1}>
               {(teamB as any)?.teams?.team_name ?? '—'}
@@ -510,9 +643,35 @@ const styles = StyleSheet.create({
     fontWeight: theme.fontWeight.bold,
     fontSize: theme.fontSize.md,
   },
+  hint: { fontSize: theme.fontSize.sm, color: theme.colors.gray[600], textAlign: 'center' },
+  switchRow: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.md,
+  },
+  switchLabel: { flex: 1, fontSize: theme.fontSize.sm, color: theme.colors.gray[800] },
+  preview: { alignSelf: 'stretch' },
+  previewMatch: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: theme.spacing.xs,
+    paddingVertical: theme.spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.gray[200],
+  },
+  previewTeams: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: theme.colors.gray[900] },
+  cancelBtn: { padding: theme.spacing.lg, alignItems: 'center' },
+  cancelBtnText: {
+    fontSize: theme.fontSize.sm,
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.error,
+  },
   warningText: {
     fontSize: theme.fontSize.sm,
-    color: theme.colors.warning,
+    color: '#b45309',
     textAlign: 'center',
   },
   phase2Banner: {
@@ -576,6 +735,7 @@ const styles = StyleSheet.create({
     color: theme.colors.gray[900],
     marginHorizontal: theme.spacing.sm,
   },
+  matchLive: { color: '#c62828' },
   standingRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -609,6 +769,12 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.md,
     alignItems: 'center',
   },
+  finalizeBtnSecondary: {
+    backgroundColor: theme.colors.white,
+    borderWidth: 1,
+    borderColor: theme.colors.gray[300],
+  },
+  finalizeBtnTextSecondary: { color: theme.colors.gray[700] },
   finalizeBtnDisabled: {
     backgroundColor: theme.colors.gray[300],
   },
