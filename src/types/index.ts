@@ -6,7 +6,9 @@ export type TournamentType = 'beach' | 'green' | 'indoor';
 export type TournamentFormat = '2x2' | '4x4' | '6x6';
 export type TournamentGender = 'male' | 'female' | 'mixed';
 export type TournamentStatus = 'draft' | 'open' | 'full' | 'ongoing' | 'finished' | 'cancelled';
-export type TeamLevel = 'beginner' | 'intermediate' | 'advanced';
+/** Du plus faible au plus fort, voir src/utils/levels.ts */
+export type SkillLevel = 'beginner' | 'casual' | 'intermediate' | 'confirmed' | 'advanced' | 'expert' | 'elite';
+export type TeamLevel = SkillLevel;
 export type PaymentMethod = 'onsite' | 'online' | 'both';
 
 
@@ -18,7 +20,9 @@ export interface Profile {
   last_name?: string;
   phone?: string;
   avatar_url?: string;
+  /** Ancien niveau général, remplacé par format_levels */
   skill_level?: SkillLevel;
+  format_levels?: Partial<Record<TournamentFormat, SkillLevel>>;
   created_at: string;
   updated_at: string;
 }
@@ -245,6 +249,47 @@ export interface PoolWithDetails extends Pool {
   standings: Standing[];
 }
 
+// ─── Recherche d'équipe ─────────────────────────────────────────────────────
+export type PlayerPosition = 'any' | 'setter' | 'hitter' | 'middle' | 'libero';
+
+/** Joueur seul qui cherche une équipe pour un tournoi */
+export interface PlayerSearch {
+  id: string;
+  tournament_id: string;
+  user_id: string;
+  player_name: string;
+  level: TeamLevel | null;
+  position: PlayerPosition | null;
+  message: string | null;
+  created_at: string;
+}
+
+/** Équipe inscrite à qui il manque des joueurs */
+export interface TeamOpening {
+  id: string;
+  tournament_id: string;
+  team_id: string;
+  spots: number;
+  level: TeamLevel | null;
+  message: string | null;
+  created_at: string;
+  teams?: Pick<Team, 'team_name' | 'team_level'>;
+}
+
+/** « request » : le joueur demande. « invite » : le capitaine invite. */
+export interface JoinRequest {
+  id: string;
+  tournament_id: string;
+  team_id: string;
+  user_id: string;
+  kind: 'request' | 'invite';
+  player_name: string;
+  level: TeamLevel | null;
+  position: PlayerPosition | null;
+  created_at: string;
+  teams?: Pick<Team, 'team_name'>;
+}
+
 // Basé sur la table `notifications`
 export type NotificationType =
   | 'tournament_reminder'
@@ -254,7 +299,8 @@ export type NotificationType =
   | 'payment_confirmed'
   | 'team_invite'
   | 'schedule'
-  | 'next_match';
+  | 'next_match'
+  | 'team_search';
 
 export interface Notification {
   id: string;
@@ -287,8 +333,6 @@ export interface CreateRegistrationData {
 }
 
 // ─── Profil utilisateur enrichi ───────────────────────────────────────────────
-export type SkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'expert';
-
 export interface PlayerStats {
   tournamentsPlayed: number;
   victories: number;

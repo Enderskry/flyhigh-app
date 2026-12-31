@@ -17,6 +17,7 @@ import { ArrowLeft, QrCode, X, Users, Trophy } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { teamsService } from '@/services/teams';
 import { Team } from '@/types';
+import LevelBadge from '@/components/team/LevelBadge';
 import { theme } from '@/styles/theme';
 import { SCREEN_NAMES } from '@/utils/constants';
 
@@ -102,15 +103,6 @@ export default function JoinTeamScreen({ navigation }: Props) {
     setError(null);
     setPreview(null);
     validateAndPreview(scannedCode);
-  };
-
-  const getLevelLabel = (level?: string) => {
-    switch (level) {
-      case 'beginner': return 'Débutant';
-      case 'intermediate': return 'Intermédiaire';
-      case 'advanced': return 'Avancé';
-      default: return level ?? 'Non défini';
-    }
   };
 
   // Full-screen QR scanner
@@ -224,11 +216,7 @@ export default function JoinTeamScreen({ navigation }: Props) {
                 </View>
                 <View style={styles.previewInfo}>
                   <Text style={styles.previewTeamName}>{preview.team.team_name}</Text>
-                  <View style={styles.previewBadge}>
-                    <Text style={styles.previewBadgeText}>
-                      {getLevelLabel(preview.team.team_level)}
-                    </Text>
-                  </View>
+                  <LevelBadge level={preview.team.team_level} />
                 </View>
               </View>
 
@@ -443,18 +431,6 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.lg,
     fontWeight: '700',
     color: theme.colors.gray[900],
-  },
-  previewBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: `${theme.colors.primary}15`,
-    borderRadius: 8,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 3,
-  },
-  previewBadgeText: {
-    fontSize: theme.fontSize.xs,
-    fontWeight: '600',
-    color: theme.colors.primary,
   },
   previewStats: {
     flexDirection: 'row',

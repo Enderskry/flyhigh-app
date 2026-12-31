@@ -3,7 +3,7 @@ import React, { useCallback } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { ArrowLeft, Bell, CalendarClock, Swords, Trophy } from 'lucide-react-native';
+import { ArrowLeft, Bell, CalendarClock, Swords, Trophy, UserPlus } from 'lucide-react-native';
 import { formatDistanceToNow } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import Toast from 'react-native-toast-message';
@@ -17,6 +17,7 @@ const ICONS: Partial<Record<NotificationType, typeof Bell>> = {
   schedule: CalendarClock,
   next_match: Swords,
   result: Trophy,
+  team_search: UserPlus,
 };
 
 export default function NotificationsScreen({ navigation }: any) {
@@ -36,8 +37,10 @@ export default function NotificationsScreen({ navigation }: any) {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const open = ({ metadata }: Notification) => {
-    if (metadata?.tournament_id && metadata?.team_id) {
+  const open = ({ metadata, notification_type }: Notification) => {
+    if (notification_type === 'team_search') {
+      if (metadata?.tournament_id) navigation.navigate('TeamSearch', { tournamentId: metadata.tournament_id });
+    } else if (metadata?.tournament_id && metadata?.team_id) {
       navigation.navigate('TournamentMatches', { tournamentId: metadata.tournament_id, teamId: metadata.team_id });
     }
   };

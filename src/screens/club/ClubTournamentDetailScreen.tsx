@@ -21,7 +21,10 @@ import {
     Play,
 } from 'lucide-react-native';
 import { supabase } from '@/services/supabase';
-import { Tournament } from '@/types';
+import LevelBadge from '@/components/team/LevelBadge';
+import { teamSearchService } from '@/services/teamSearch';
+import SoloPlayersPanel from '@/components/team/SoloPlayersPanel';
+import { PlayerSearch, Tournament } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { RefreshControl } from 'react-native';
@@ -31,6 +34,7 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
 
     const [tournament, setTournament] = useState<Tournament | null>(null);
     const [registrations, setRegistrations] = useState<any[]>([]);
+    const [soloPlayers, setSoloPlayers] = useState<PlayerSearch[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -66,6 +70,7 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
 
             if (registrationsError) throw registrationsError;
             setRegistrations(registrationsData || []);
+            setSoloPlayers(await teamSearchService.getPlayers(tournamentId));
         } catch (error) {
             console.error('Erreur chargement détails:', error);
             Alert.alert('Erreur', 'Impossible de charger le tournoi');
@@ -78,19 +83,6 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
     const onRefresh = () => {
         setRefreshing(true);
         loadTournamentDetails();
-    };
-
-    const getLevelLabel = (level?: string) => {
-        switch (level) {
-            case 'beginner':
-                return 'Débutant';
-            case 'intermediate':
-                return 'Intermédiaire';
-            case 'advanced':
-                return 'Avancé';
-            default:
-                return '';
-        }
     };
 
     if (loading) {
@@ -181,6 +173,16 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
                     </View>
                 </View>
 
+                {soloPlayers.length > 0 && ['open', 'full'].includes(tournament.status) && (
+                    <SoloPlayersPanel
+                        tournamentId={tournamentId}
+                        format={tournament.format}
+                        players={soloPlayers}
+                        isFull={tournament.current_teams >= tournament.max_teams}
+                        onChange={loadTournamentDetails}
+                    />
+                )}
+
                 {/* Équipes inscrites */}
                 <View style={styles.section}>
                     <Text style={styles.sectionTitle}>
@@ -196,11 +198,7 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
                                 </View>
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.teamName}>{reg.teams?.team_name}</Text>
-                                    {reg.teams?.team_level && (
-                                        <Text style={styles.teamLevel}>
-                                            {getLevelLabel(reg.teams.team_level)}
-                                        </Text>
-                                    )}
+                                    <LevelBadge level={reg.teams?.team_level} />
                                     <Text style={styles.registrationDate}>
                                         Inscrit le{' '}
                                         {new Date(reg.registered_at).toLocaleDateString('fr-FR')}
@@ -334,11 +332,6 @@ const styles = StyleSheet.create({
         fontSize: theme.fontSize.md,
         fontWeight: theme.fontWeight.bold,
         color: theme.colors.gray[900],
-        marginBottom: 2,
-    },
-    teamLevel: {
-        fontSize: theme.fontSize.sm,
-        color: theme.colors.gray[600],
         marginBottom: 2,
     },
     registrationDate: {

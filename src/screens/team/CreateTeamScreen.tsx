@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Plus, X } from 'lucide-react-native'; // ← Changé X en ArrowLeft
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
-import LevelSelector from '@/components/team/LevelSelector';
+import LevelPicker from '@/components/team/LevelPicker';
 import { teamsService } from '@/services/teams';
 import { useTeamsStore } from '@/stores/teamsStore';
 import { Team, TeamLevel } from '@/types';
@@ -257,10 +257,10 @@ export default function CreateTeamScreen({ navigation, route }: any) {
 
         {/* Niveau */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Niveau</Text>
-          <LevelSelector
-            selectedLevel={teamLevel}
-            onSelect={setTeamLevel}
+          <LevelPicker
+            label="Niveau de l'équipe"
+            value={teamLevel}
+            onChange={(level) => level && setTeamLevel(level)}
           />
         </View>
 

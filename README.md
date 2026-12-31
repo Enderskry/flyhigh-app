@@ -37,6 +37,7 @@ Ouvrir le lien sur un téléphone Android, autoriser l'installation depuis cette
 - Planning par terrain, avec arbitrage réparti entre les équipes et gestion des retards
 - Classement final
 - Tableau de score géant pour l'équipe qui arbitre, avec score en direct, même après une coupure réseau
+- Recherche d'équipe par tournoi : joueurs seuls, équipes incomplètes, regroupement par le club
 - Notifications dans l'application : horaires, adversaires et résultats
 - Partage d'un tournoi par lien, avec ouverture dans l'application
 

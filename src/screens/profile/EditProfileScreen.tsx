@@ -11,20 +11,18 @@ import { supabase } from '@/services/supabase';
 import { profileService } from '@/services/profileService';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
-import type { SkillLevel } from '@/types';
+import LevelPicker from '@/components/team/LevelPicker';
+import { useAuthStore } from '@/stores/authStore';
+import { FORMATS, playerLevel } from '@/utils/levels';
+import type { Profile } from '@/types';
 
-const SKILL_LEVELS: { value: SkillLevel; label: string }[] = [
-  { value: 'beginner', label: 'Débutant' },
-  { value: 'intermediate', label: 'Interméd.' },
-  { value: 'advanced', label: 'Avancé' },
-  { value: 'expert', label: 'Expert' },
-];
+type Levels = NonNullable<Profile['format_levels']>;
 
 export default function EditProfileScreen({ navigation }: any) {
   const [userId, setUserId] = useState<string | null>(null);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [skillLevel, setSkillLevel] = useState<SkillLevel | undefined>(undefined);
+  const [levels, setLevels] = useState<Levels>({});
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(undefined);
   const [userType, setUserType] = useState<string>('player');
   const [loading, setLoading] = useState(true);
@@ -33,7 +31,7 @@ export default function EditProfileScreen({ navigation }: any) {
   const [initialData, setInitialData] = useState({
     firstName: '',
     lastName: '',
-    skillLevel: undefined as SkillLevel | undefined,
+    levels: {} as Levels,
   });
 
   useEffect(() => {
@@ -48,20 +46,21 @@ export default function EditProfileScreen({ navigation }: any) {
 
       const { data: profile } = await supabase
         .from('profiles')
-        .select('first_name, last_name, skill_level, avatar_url, user_type')
+        .select('first_name, last_name, skill_level, format_levels, avatar_url, user_type')
         .eq('id', user.id)
         .single();
 
       if (profile) {
         const fn = profile.first_name ?? '';
         const ln = profile.last_name ?? '';
-        const sl = profile.skill_level ?? undefined;
+        const known: Levels = {};
+        FORMATS.forEach((f) => { known[f] = playerLevel(profile, f); });
         setFirstName(fn);
         setLastName(ln);
-        setSkillLevel(sl);
+        setLevels(known);
         setAvatarUrl(profile.avatar_url ?? undefined);
         setUserType(profile.user_type ?? 'player');
-        setInitialData({ firstName: fn, lastName: ln, skillLevel: sl });
+        setInitialData({ firstName: fn, lastName: ln, levels: known });
       }
     } catch (error: any) {
       Toast.show({ type: 'error', text1: 'Erreur de chargement', text2: error.message });
@@ -73,7 +72,7 @@ export default function EditProfileScreen({ navigation }: any) {
   const hasChanges =
     firstName !== initialData.firstName ||
     lastName !== initialData.lastName ||
-    skillLevel !== initialData.skillLevel;
+    FORMATS.some((f) => levels[f] !== initialData.levels[f]);
 
   const handleSave = async () => {
     if (!userId || !firstName.trim() || !lastName.trim()) {
@@ -82,11 +81,15 @@ export default function EditProfileScreen({ navigation }: any) {
     }
     setSaving(true);
     try {
-      await profileService.updateProfile(userId, {
+      const changes = {
         first_name: firstName.trim(),
         last_name: lastName.trim(),
-        skill_level: skillLevel,
-      });
+        // L'ancien niveau général est maintenant repris format par format
+        ...(userType === 'player' ? { format_levels: levels, skill_level: null } : {}),
+      };
+      await profileService.updateProfile(userId, changes);
+      const { profile, setProfile } = useAuthStore.getState();
+      if (profile) setProfile({ ...profile, ...changes, skill_level: undefined });
       Toast.show({ type: 'success', text1: 'Profil mis à jour' });
       navigation.goBack();
     } catch (error: any) {
@@ -182,18 +185,19 @@ export default function EditProfileScreen({ navigation }: any) {
         {/* Niveau (joueurs uniquement) */}
         {userType === 'player' && (
           <View style={styles.formSection}>
-            <Text style={styles.fieldLabel}>NIVEAU DE JEU</Text>
-            <View style={styles.levelRow}>
-              {SKILL_LEVELS.map(({ value, label }) => (
-                <TouchableOpacity
-                  key={value}
-                  style={[styles.levelButton, skillLevel === value && styles.levelButtonActive]}
-                  onPress={() => setSkillLevel(prev => prev === value ? undefined : value)}
-                >
-                  <Text style={[styles.levelButtonText, skillLevel === value && styles.levelButtonTextActive]}>
-                    {label}
-                  </Text>
-                </TouchableOpacity>
+            <Text style={styles.fieldLabel}>MES NIVEAUX</Text>
+            <Text style={styles.levelHint}>Ils servent à te proposer des équipes et des joueurs de ton niveau.</Text>
+            <View style={styles.levels}>
+              {FORMATS.map((f) => (
+                <LevelPicker
+                  key={f}
+                  label={`En ${f}`}
+                  format={f}
+                  value={levels[f] ?? null}
+                  onChange={(level) => setLevels((prev) => ({ ...prev, [f]: level ?? undefined }))}
+                  noneLabel="Je ne joue pas dans ce format"
+                  placeholder="À renseigner"
+                />
               ))}
             </View>
           </View>
@@ -308,32 +312,8 @@ const styles = StyleSheet.create({
     color: theme.colors.gray[900],
     marginBottom: theme.spacing.sm,
   },
-  levelRow: {
-    flexDirection: 'row',
-    gap: theme.spacing.xs,
-    marginTop: theme.spacing.xs,
-  },
-  levelButton: {
-    flex: 1,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.borderRadius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.gray[200],
-    alignItems: 'center',
-  },
-  levelButtonActive: {
-    borderColor: theme.colors.primary,
-    backgroundColor: theme.colors.primary + '15',
-  },
-  levelButtonText: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.gray[600],
-    fontWeight: theme.fontWeight.semibold,
-  },
-  levelButtonTextActive: {
-    color: theme.colors.primary,
-    fontWeight: theme.fontWeight.bold,
-  },
+  levels: { gap: theme.spacing.md, marginTop: theme.spacing.sm },
+  levelHint: { fontSize: theme.fontSize.sm, color: theme.colors.gray[600] },
   footer: {
     padding: theme.spacing.lg,
     borderTopWidth: 1,

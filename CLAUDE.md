@@ -54,13 +54,17 @@ Several screens use **Supabase Realtime** subscriptions for live updates (matche
 
 ### Key DB tables
 
-`profiles`, `clubs`, `tournaments`, `teams`, `team_members`, `registrations`, `pools`, `pool_teams`, `matches`, `match_teams`, `notifications`, `team_invites`
+`profiles`, `clubs`, `tournaments`, `teams`, `team_members`, `registrations`, `pools`, `pool_teams`, `matches`, `match_teams`, `notifications`, `team_invites`, `player_searches`, `team_openings`, `join_requests`
 
 Team stats, `current_teams` and the team limit are maintained by DB triggers (`supabase/migrations/`), not by the app. Invite codes live in `team_invites` and go through the `generate_invite_code` / `join_team_by_code` RPCs.
 
 Scores and the final bracket go through the `save_match_score` / `launch_bracket` / `cancel_bracket` RPCs, never direct writes: `save_match_score` also moves the winner to the next round. The court schedule goes through `save_schedule` / `shift_schedule`. The refereeing team uses `referee_live_score` / `referee_save_score` (only for its own match, only until the match has a score); `start_refereeing` reserves the match for one player, `release_refereeing` frees it.
 
-In-app notifications are created only by DB triggers (`notify_*`), never by the app: `notifications` has no insert policy.
+Team search is always tied to a tournament (`teamSearch.ts`). Writes go through RPCs (`look_for_team`, `look_for_players`, `ask_to_join`, `invite_player`, `answer_join_request`, `group_players` for the club, `leave_team`); only withdrawals are direct deletes. Profiles stay private: only the first name is copied into these tables.
+
+Levels: one seven-step scale (Bronze to Élite, with federation landmarks) for players, teams and listings (`src/utils/levels.ts`, same order as `level_rank()` in the DB). Players have one level per format in `profiles.format_levels`; `skill_level` is the legacy fallback.
+
+In-app notifications are created only by the DB (`notify_*` functions), never by the app: `notifications` has no insert policy.
 
 Matches queries require explicit FK joins because there are multiple foreign keys between tables — always specify the relation name in Supabase `select()` calls to avoid ambiguity errors.
 
