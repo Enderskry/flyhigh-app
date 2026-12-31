@@ -24,6 +24,7 @@ import * as Clipboard from 'expo-clipboard';
 import Toast from 'react-native-toast-message';
 import { supabase } from '@/services/supabase';
 import { matchesService } from '@/services/matches';
+import { getMatchLabel } from '@/services/bracket';
 import { teamsService } from '@/services/teams';
 import { Team, Registration, Tournament, Match } from '@/types';
 import { theme } from '@/styles/theme';
@@ -391,10 +392,7 @@ if (matchesSub) supabase.removeChannel(matchesSub);
                   <View key={match.id} style={styles.matchCard}>
                     <View style={styles.matchHeader}>
                       <Text style={styles.matchType}>
-                        {match.match_type === 'pool' ? 'Phase de poules' :
-                          match.match_type === 'quarter' ? 'Quart de finale' :
-                            match.match_type === 'semi' ? 'Demi-finale' :
-                              match.match_type === 'final' ? 'Finale' : 'Match'}
+                        {getMatchLabel(match)}
                       </Text>
                       <View style={[styles.statusBadge, { backgroundColor: getMatchStatusColor(match.status) + '20' }]}>
                         <Text style={[styles.statusText, { color: getMatchStatusColor(match.status) }]}>
@@ -407,7 +405,7 @@ if (matchesSub) supabase.removeChannel(matchesSub);
                       <Text style={styles.matchTeamName}>{team.team_name}</Text>
                       <Text style={styles.matchVs}>vs</Text>
                       <Text style={[styles.matchTeamName, { textAlign: 'right' }]}>
-                        {opponent?.teams?.team_name || 'Adversaire'}
+                        {opponent?.teams?.team_name || 'À déterminer'}
                       </Text>
                     </View>
 

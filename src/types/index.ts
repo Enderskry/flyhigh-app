@@ -125,10 +125,15 @@ export interface UpdateTeamData {
 }
 
 // Basé sur la table `matches`
-export type MatchType = 'pool' | 'round_16' | 'quarter' | 'semi' | 'final' | 'third_place';
+export type MatchType = 'pool' | 'round_32' | 'round_16' | 'quarter' | 'semi' | 'final' | 'third_place';
 export type MatchStatus = 'scheduled' | 'ongoing' | 'finished' | 'cancelled';
 
 export type ScoreFormat = '21_sec' | '25_sec' | '25_advantage';
+/** 1 = un seul set, 3 = deux sets gagnants */
+export type BestOf = 1 | 3;
+/** Points de l'équipe A puis de l'équipe B */
+export type SetScore = [number, number];
+export type BracketName = 'main' | 'consolation';
 
 export interface Pool {
   id: string;
@@ -137,6 +142,7 @@ export interface Pool {
   pool_name: string;
   pool_rank_start: number;
   score_format: ScoreFormat;
+  best_of: BestOf;
   created_at: string;
 }
 
@@ -149,8 +155,11 @@ export interface PoolTeam {
 export interface Standing {
   team_id: string;
   team_name: string;
+  pool_id?: string;
   wins: number;
   losses: number;
+  sets_for: number;
+  sets_against: number;
   points_for: number;
   points_against: number;
   rank?: number;
@@ -173,6 +182,11 @@ export interface Match {
   // Ajouts Semaine 5
   pool_id?: string;
   score_format?: ScoreFormat;
+  best_of: BestOf;
+
+  // Tableau final (vides pour un match de poule)
+  bracket: BracketName | null;
+  bracket_position: number | null;
 
   // Relations
   match_teams?: MatchTeam[];

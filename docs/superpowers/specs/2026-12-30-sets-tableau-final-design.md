@@ -1,7 +1,7 @@
 # Sets multiples et tableau final
 
 **Date :** 2026-12-30
-**Statut :** à valider avant de coder
+**Statut :** validé et codé
 
 ## Objectif
 

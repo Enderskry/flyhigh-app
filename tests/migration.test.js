@@ -1,0 +1,208 @@
+// Joue la vraie migration et ses fonctions sur un Postgres embarqué, droits RLS compris.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { PGlite } = require('@electric-sql/pglite');
+const { loadService } = require('./helpers/loadService');
+
+const { rankBracketTeams } = loadService('bracket.ts', null);
+const { matchesService } = loadService('matches.ts', null);
+const MIGRATION = fs.readFileSync(
+  path.join(__dirname, '../supabase/migrations/20261231000001_sets_tableau_final.sql'), 'utf8');
+
+const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+const T = uuid('a', 1);
+const CLUB_USER = uuid('c', 1);
+const OTHER_USER = uuid('c', 2);
+
+// Extrait du schéma de production : tables, contraintes et règles RLS concernées
+const ROLES = `
+create role anon; create role authenticated;
+create schema auth;
+create function auth.uid() returns uuid language sql stable as
+  $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
+grant usage on schema auth to authenticated;`;
+const SCHEMA = `
+reset role; drop schema public cascade; create schema public;
+grant usage on schema public to anon, authenticated;
+create table clubs (id uuid primary key, user_id uuid);
+create table tournaments (id uuid primary key, club_id uuid references clubs, status text);
+create table teams (id uuid primary key, team_name text);
+create table registrations (tournament_id uuid references tournaments, team_id uuid references teams);
+create table pools (id uuid primary key default gen_random_uuid(), tournament_id uuid references tournaments, phase int);
+create table matches (
+  id uuid primary key default gen_random_uuid(), tournament_id uuid not null references tournaments,
+  pool_id uuid references pools, match_type text, match_number int, status text default 'scheduled',
+  score_format text default '21_sec', finished_at timestamptz,
+  constraint matches_match_type_check check (match_type in ('pool','round_16','quarter','semi','final','third_place')));
+create table match_teams (
+  id uuid primary key default gen_random_uuid(), match_id uuid not null references matches on delete cascade,
+  team_id uuid not null references teams, side text not null, score_set1 int, score_set2 int, score_set3 int,
+  final_score int default 0, is_winner boolean default false,
+  unique (match_id, side), unique (match_id, team_id));
+grant select, insert, update, delete on all tables in schema public to authenticated;
+alter table tournaments enable row level security;
+alter table matches enable row level security;
+alter table match_teams enable row level security;
+create policy r on tournaments for select using (true);
+create policy u on tournaments for update using (club_id in (select id from clubs where user_id = auth.uid()));
+create policy r on matches for select using (true);
+create policy w on matches for all using (tournament_id in (
+  select t.id from tournaments t join clubs c on c.id = t.club_id where c.user_id = auth.uid()));
+create policy r on match_teams for select using (true);
+create policy w on match_teams for all using (match_id in (
+  select m.id from matches m join tournaments t on t.id = m.tournament_id
+  join clubs c on c.id = t.club_id where c.user_id = auth.uid()));`;
+
+// Une seule base pour tous les tests (démarrage lent), remise à zéro à chaque fois
+const db = new PGlite();
+const ready = db.exec(ROLES);
+
+async function setup(teamCount, bestOf = 1) {
+  await ready;
+  await db.exec(SCHEMA);
+  await db.exec(MIGRATION);
+  await db.exec(MIGRATION); // peut être relancée sans erreur
+  await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
+  await db.query(`insert into tournaments values ($1, $2, 'full')`, [T, uuid('b', 1)]);
+  const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
+  for (const id of teams) {
+    await db.query('insert into teams values ($1, $2)', [id, id]);
+    await db.query('insert into registrations values ($1, $2)', [T, id]);
+  }
+  const pool = await db.query(
+    `insert into matches (tournament_id, match_type) values ($1, 'pool') returning id`, [T]);
+  const poolMatch = pool.rows[0].id;
+  await db.query(`insert into match_teams (match_id, team_id, side) values ($1, $2, 'team_a'), ($1, $3, 'team_b')`,
+    [poolMatch, teams[0], teams[1]]);
+
+  const as = async (user) => {
+    await db.exec(`reset role; set app.uid = '${user}'; set role authenticated;`);
+  };
+  await as(CLUB_USER);
+  const save = (id, sets) => db.query('select save_match_score($1, $2)', [id, JSON.stringify(sets)]);
+  const matches = async () => (await db.query(`
+    select m.*, coalesce((select json_agg(mt order by mt.side) from match_teams mt where mt.match_id = m.id), '[]') match_teams
+    from matches m where bracket is not null order by match_number`)).rows;
+  const find = async (type, position = 0, bracket = 'main') => (await matches())
+    .find((m) => m.match_type === type && m.bracket_position === position && m.bracket === bracket);
+  const launch = (qualifiers, consolation = true) => {
+    const standings = teams.map((team_id, i) => ({ team_id, pool_id: `p${i % 3}` }));
+    const drafts = matchesService.prepareBracket(
+      standings, qualifiers, consolation, { bestOf, scoreFormat: '21_sec' });
+    return db.query('select launch_bracket($1, $2)', [T, JSON.stringify(drafts)]);
+  };
+  return { db, teams, poolMatch, as, save, matches, find, launch };
+}
+
+// La meilleure tête de série gagne toujours
+const playAll = async ({ matches, save }, sets = [[21, 10]]) => {
+  for (const { id } of await matches()) {
+    const match = (await matches()).find((m) => m.id === id);
+    const [a, b] = match.match_teams;
+    await save(id, a.team_id < b.team_id ? sets : sets.map(([x, y]) => [y, x]));
+  }
+};
+
+for (const [teamCount, qualifiers] of [[15, 8], [16, 8], [16, 4], [16, 16], [20, 8], [5, 2]]) {
+  test(`tournoi complet : ${teamCount} équipes, ${qualifiers} qualifiées`, async () => {
+    const ctx = await setup(teamCount);
+    await ctx.save(ctx.poolMatch, [[21, 10]]);
+    await ctx.launch(qualifiers);
+    await playAll(ctx);
+    const played = await ctx.matches();
+    assert.ok(played.every((m) => m.status === 'finished' && m.match_teams.length === 2));
+    const ranking = rankBracketTeams(played, ctx.teams);
+    assert.deepEqual([...ranking].sort(), ctx.teams, 'chaque équipe a un rang unique');
+    assert.deepEqual(ranking.slice(0, 2), ctx.teams.slice(0, 2));
+    assert.deepEqual([...ranking.slice(0, qualifiers)].sort(), ctx.teams.slice(0, qualifiers));
+  });
+}
+
+test('sans consolante, les non-qualifiées gardent leur ordre', async () => {
+  const ctx = await setup(15);
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  await ctx.launch(8, false);
+  await playAll(ctx);
+  assert.deepEqual(rankBracketTeams(await ctx.matches(), ctx.teams).slice(8), ctx.teams.slice(8));
+});
+
+test('deux sets gagnants : sets enregistrés et comptés', async () => {
+  const ctx = await setup(4, 3);
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  await ctx.launch(4, false);
+  const semi = await ctx.find('semi');
+  await assert.rejects(ctx.save(semi.id, [[21, 10]]), /manque un set/);
+  await assert.rejects(ctx.save(semi.id, [[21, 10], [21, 10], [15, 3]]), /déjà gagné/);
+  await ctx.save(semi.id, [[21, 10], [18, 21], [15, 12]]);
+  const [a, b] = (await ctx.find('semi')).match_teams;
+  assert.deepEqual([a.score_set3, b.score_set3, a.final_score, b.final_score, a.is_winner], [15, 12, 2, 1, true]);
+});
+
+test('corriger un score : possible seulement si la suite n\'est pas jouée', async () => {
+  const ctx = await setup(4);
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  await ctx.launch(4, false);
+  const [s0, s1] = [await ctx.find('semi', 0), await ctx.find('semi', 1)];
+  const [a, b] = s0.match_teams.map((mt) => mt.team_id);
+  const teamIn = async (type) => (await ctx.find(type)).match_teams.find((mt) => mt.side === 'team_a')?.team_id;
+
+  await ctx.save(s0.id, [[21, 10]]);
+  assert.deepEqual([await teamIn('final'), await teamIn('third_place')], [a, b]);
+  await ctx.save(s0.id, [[10, 21]]); // vainqueur inversé
+  assert.deepEqual([await teamIn('final'), await teamIn('third_place')], [b, a]);
+  await ctx.save(s0.id, []); // effacé
+  assert.equal(await teamIn('final'), undefined);
+  assert.equal((await ctx.find('semi')).status, 'scheduled');
+
+  await ctx.save(s0.id, [[21, 10]]);
+  await assert.rejects(ctx.save((await ctx.find('final')).id, [[21, 5]]), /pas encore connues/);
+  await ctx.save(s1.id, [[21, 10]]);
+  await ctx.save((await ctx.find('final')).id, [[21, 5]]);
+
+  await ctx.save(s0.id, [[21, 19]]); // même vainqueur : rien ne change ensuite
+  await assert.rejects(ctx.save(s0.id, [[10, 21]]), /match suivant/);
+  const kept = (await ctx.find('semi')).match_teams[0];
+  assert.deepEqual([kept.score_set1, kept.is_winner], [21, true], 'le refus annule tout');
+});
+
+test('lancement : refusé avant la fin des poules, en double ou avec une équipe étrangère', async () => {
+  const ctx = await setup(8);
+  await assert.rejects(ctx.launch(4), /doivent être terminés/);
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  await assert.rejects(ctx.db.query('select launch_bracket($1, $2)', [T, JSON.stringify([
+    { bracket: 'main', match_type: 'final', bracket_position: 0, best_of: 1, score_format: '21_sec', team_a: uuid('f', 1), team_b: null },
+  ])]), /pas inscrite/);
+  await ctx.launch(4);
+  await assert.rejects(ctx.launch(4), /déjà lancée/);
+  await assert.rejects(ctx.save(ctx.poolMatch, [[10, 21]]), /scores de poule/);
+});
+
+test('annuler le tableau : seulement sans score', async () => {
+  const ctx = await setup(8);
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  await ctx.launch(4);
+  await ctx.save((await ctx.find('semi')).id, [[21, 10]]);
+  await assert.rejects(ctx.db.query('select cancel_bracket($1)', [T]), /déjà un score/);
+  await ctx.save((await ctx.find('semi')).id, []);
+  await ctx.db.query('select cancel_bracket($1)', [T]);
+  assert.equal((await ctx.matches()).length, 0);
+  await ctx.launch(8);
+});
+
+test('un autre utilisateur ne peut rien modifier', async () => {
+  const ctx = await setup(8);
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  await ctx.as(OTHER_USER);
+  await assert.rejects(ctx.save(ctx.poolMatch, [[10, 21]]), /droits insuffisants/);
+  await assert.rejects(ctx.launch(4), /droits insuffisants/);
+  await assert.rejects(ctx.db.query('select cancel_bracket($1)', [T]), /droits insuffisants/);
+});
+
+test('tournoi finalisé : scores verrouillés', async () => {
+  const ctx = await setup(4);
+  await ctx.save(ctx.poolMatch, [[21, 10]]);
+  await ctx.db.query(`update tournaments set status = 'finished'`);
+  await assert.rejects(ctx.save(ctx.poolMatch, [[10, 21]]), /finalisé/);
+});

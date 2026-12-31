@@ -41,6 +41,7 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/react": "~19.1.0",
     "agentation": "^3.0.2",
     "babel-plugin-module-resolver": "^5.0.2",

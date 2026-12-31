@@ -1,6 +1,43 @@
 // src/services/matches.ts
 import { supabase } from './supabase';
-import { Pool, PoolWithDetails, Standing, ScoreFormat } from '@/types';
+import { buildBracket, rankBracketTeams, MAX_CONSOLATION_TEAMS } from './bracket';
+import { getSets } from './scoring';
+import { BestOf, MatchWithTeams, Pool, PoolWithDetails, Standing, ScoreFormat, SetScore } from '@/types';
+
+export interface MatchRules {
+  bestOf: BestOf;
+  scoreFormat: ScoreFormat;
+}
+
+/** Nombre de poules proposé : des poules de 5 environ (3 poules pour 15 ou 16 équipes). */
+export function suggestPoolCount(teamCount: number): number {
+  return Math.max(1, Math.round(teamCount / 5));
+}
+
+/** Tailles de poules équilibrées : elles diffèrent d'une équipe au maximum. */
+export function getPoolSizes(teamCount: number, numPools: number): number[] {
+  const base = Math.floor(teamCount / numPools);
+  return Array.from({ length: numPools }, (_, i) => base + (i < teamCount % numPools ? 1 : 0));
+}
+
+// Dans une poule : victoires, différence de sets, différence de points, points marqués
+function compareInPool(a: Standing, b: Standing): number {
+  return b.wins - a.wins
+    || (b.sets_for - b.sets_against) - (a.sets_for - a.sets_against)
+    || (b.points_for - b.points_against) - (a.points_for - a.points_against)
+    || b.points_for - a.points_for;
+}
+
+// Entre poules : la place d'abord, puis des moyennes par match,
+// car une équipe d'une poule plus grande joue plus de matchs
+function compareAcrossPools(a: Standing, b: Standing): number {
+  const perMatch = (s: Standing, value: number) => value / Math.max(1, s.wins + s.losses);
+  return (a.rank ?? 0) - (b.rank ?? 0)
+    || perMatch(b, b.wins) - perMatch(a, a.wins)
+    || perMatch(b, b.sets_for - b.sets_against) - perMatch(a, a.sets_for - a.sets_against)
+    || perMatch(b, b.points_for - b.points_against) - perMatch(a, a.points_for - a.points_against)
+    || perMatch(b, b.points_for) - perMatch(a, a.points_for);
+}
 
 function getPoolName(index: number): string {
   return String(index + 1); // 1, 2, 3...
@@ -51,7 +88,8 @@ export const matchesService = {
     tournamentId: string,
     phase: 1 | 2,
     teamIds: string[],
-    numPools: number
+    numPools: number,
+    rules?: MatchRules
   ): Promise<Pool[]> {
     // Une équipe seule dans sa poule n'aurait aucun match à jouer
     if (teamIds.length < numPools * 2) {
@@ -60,18 +98,16 @@ export const matchesService = {
       );
     }
 
-    // Répartition équilibrée : les tailles de poules diffèrent d'une équipe au maximum
-    const baseSize = Math.floor(teamIds.length / numPools);
-    const remainder = teamIds.length % numPools;
+    const sizes = getPoolSizes(teamIds.length, numPools);
     const pools: Pool[] = [];
     let sliceStart = 0;
 
     for (let i = 0; i < numPools; i++) {
-      const sliceEnd = sliceStart + baseSize + (i < remainder ? 1 : 0);
+      const sliceEnd = sliceStart + sizes[i];
       const poolTeams = teamIds.slice(sliceStart, sliceEnd);
 
-      const scoreFormat: ScoreFormat =
-        phase === 1 ? '21_sec' : getPhase2ScoreFormat(i);
+      const scoreFormat: ScoreFormat = rules?.scoreFormat
+        ?? (phase === 1 ? '21_sec' : getPhase2ScoreFormat(i));
 
       const { data: pool, error } = await supabase
         .from('pools')
@@ -81,6 +117,7 @@ export const matchesService = {
           pool_name: getPoolName(i),
           pool_rank_start: sliceStart + 1,
           score_format: scoreFormat,
+          best_of: rules?.bestOf ?? 1,
         })
         .select()
         .single();
@@ -153,6 +190,8 @@ export const matchesService = {
         team_name: team.team_name,
         wins: 0,
         losses: 0,
+        sets_for: 0,
+        sets_against: 0,
         points_for: 0,
         points_against: 0,
       };
@@ -165,79 +204,48 @@ export const matchesService = {
       const teamB = mts.find((t: any) => t.side === 'team_b');
       if (!teamA || !teamB) continue;
 
-      const sA = teamA.score_set1 ?? 0;
-      const sB = teamB.score_set1 ?? 0;
-
-      if (map[teamA.team_id]) {
-        map[teamA.team_id].points_for += sA;
-        map[teamA.team_id].points_against += sB;
-        if (teamA.is_winner) map[teamA.team_id].wins++;
-        else map[teamA.team_id].losses++;
-      }
-      if (map[teamB.team_id]) {
-        map[teamB.team_id].points_for += sB;
-        map[teamB.team_id].points_against += sA;
-        if (teamB.is_winner) map[teamB.team_id].wins++;
-        else map[teamB.team_id].losses++;
+      const sets = getSets(teamA, teamB);
+      const sides = [
+        { team: teamA, sets },
+        { team: teamB, sets: sets.map(([a, b]): SetScore => [b, a]) },
+      ];
+      for (const { team, sets: own } of sides) {
+        const standing = map[team.team_id];
+        if (!standing) continue;
+        if (team.is_winner) standing.wins++;
+        else standing.losses++;
+        for (const [scored, conceded] of own) {
+          standing.points_for += scored;
+          standing.points_against += conceded;
+          if (scored > conceded) standing.sets_for++;
+          else standing.sets_against++;
+        }
       }
     }
 
     return Object.values(map)
-      .sort((a, b) => b.wins !== a.wins ? b.wins - a.wins : b.points_for - a.points_for)
+      .sort(compareInPool)
+      .map((s, idx) => ({ ...s, rank: idx + 1 }));
+  },
+
+  /** Classement de toutes les équipes à la sortie des poules. */
+  rankAcrossPools(pools: PoolWithDetails[]): Standing[] {
+    return pools
+      .flatMap((p) => p.standings.map((s) => ({ ...s, pool_id: p.id })))
+      .sort(compareAcrossPools)
       .map((s, idx) => ({ ...s, rank: idx + 1 }));
   },
 
   async getGeneralStandings(tournamentId: string): Promise<Standing[]> {
-    const pools = await matchesService.getPoolsWithDetails(tournamentId, 1);
-    return pools
-      .flatMap((p) => p.standings)
-      .sort((a, b) => b.wins !== a.wins ? b.wins - a.wins : b.points_for - a.points_for)
-      .map((s, idx) => ({ ...s, rank: idx + 1 }));
-  },
-
-  async getTeamPool(
-    tournamentId: string,
-    teamId: string,
-    phase: 1 | 2
-  ): Promise<PoolWithDetails | null> {
-    const pools = await matchesService.getPoolsWithDetails(tournamentId, phase);
-    return pools.find((p) => p.teams.some((t: any) => t.id === teamId)) ?? null;
-  },
-
-  async allMatchesFinished(tournamentId: string, phase: 1 | 2): Promise<boolean> {
-    const { data: pools, error: poolsError } = await supabase
-      .from('pools')
-      .select('id')
-      .eq('tournament_id', tournamentId)
-      .eq('phase', phase);
-
-    if (poolsError) throw poolsError;
-
-    if (!pools || pools.length === 0) return false;
-    const poolIds = pools.map((p: any) => p.id);
-
-    const { count: total, error: totalError } = await supabase
-      .from('matches')
-      .select('id', { count: 'exact', head: true })
-      .in('pool_id', poolIds);
-
-    if (totalError) throw totalError;
-
-    const { count: finished, error: finishedError } = await supabase
-      .from('matches')
-      .select('id', { count: 'exact', head: true })
-      .in('pool_id', poolIds)
-      .eq('status', 'finished');
-
-    if (finishedError) throw finishedError;
-
-    return total != null && finished != null && total > 0 && finished === total;
+    return matchesService.rankAcrossPools(await matchesService.getPoolsWithDetails(tournamentId, 1));
   },
 
   /**
    * Génère les matchs round-robin pour une poule (chaque paire joue 1 match).
    */
-  async generateMatches(poolId: string, scoreFormat: ScoreFormat, tournamentId: string): Promise<void> {
+  async generateMatches(
+    poolId: string, scoreFormat: ScoreFormat, tournamentId: string, bestOf: BestOf = 1
+  ): Promise<void> {
     const { data: ptRows, error: ptError } = await supabase
       .from('pool_teams')
       .select('team_id')
@@ -266,6 +274,7 @@ export const matchesService = {
       match_number: idx + 1,
       status: 'scheduled',
       score_format: scoreFormat,
+      best_of: bestOf,
     }));
 
     const { data: insertedMatches, error: mError } = await supabase
@@ -291,53 +300,65 @@ export const matchesService = {
   },
 
   /**
-   * Sauvegarde le score d'un match et désigne le gagnant.
-   * Met à jour les match_teams existants (créés lors de generateMatches).
+   * Enregistre les sets d'un match (liste vide = effacer le score).
+   * La base désigne le vainqueur et le fait avancer dans le tableau, en une seule transaction.
    */
-  async saveScore(
-    matchId: string,
-    teamAId: string,
-    scoreA: number,
-    teamBId: string,
-    scoreB: number
-  ): Promise<void> {
-    const winnerA = scoreA > scoreB;
+  async saveScore(matchId: string, sets: SetScore[]): Promise<void> {
+    const { error } = await supabase.rpc('save_match_score', { p_match_id: matchId, p_sets: sets });
+    if (error) throw error;
+  },
 
-    const { error: errA } = await supabase
-      .from('match_teams')
-      .update({ score_set1: scoreA, final_score: scoreA, is_winner: winnerA })
-      .eq('match_id', matchId)
-      .eq('team_id', teamAId);
-
-    if (errA) throw errA;
-
-    const { error: errB } = await supabase
-      .from('match_teams')
-      .update({ score_set1: scoreB, final_score: scoreB, is_winner: !winnerA })
-      .eq('match_id', matchId)
-      .eq('team_id', teamBId);
-
-    if (errB) throw errB;
-
-    const { error: errM } = await supabase
+  /** Matchs du tableau final et de la consolante. */
+  async getBracketMatches(tournamentId: string): Promise<MatchWithTeams[]> {
+    const { data, error } = await supabase
       .from('matches')
-      .update({ status: 'finished', finished_at: new Date().toISOString() })
-      .eq('id', matchId);
+      .select('*, match_teams(*, teams(id, team_name))')
+      .eq('tournament_id', tournamentId)
+      .in('bracket', ['main', 'consolation'])
+      .order('match_number', { ascending: true });
 
-    if (errM) throw errM;
+    if (error) throw error;
+    return (data ?? []) as any;
+  },
+
+  /** Prépare les matchs du tableau à partir du classement, sans rien enregistrer. */
+  prepareBracket(standings: Standing[], qualifiers: number, consolation: boolean, rules: MatchRules) {
+    const drafts = buildBracket(standings.slice(0, qualifiers), 'main', rules.bestOf, rules.scoreFormat);
+    const others = standings.slice(qualifiers);
+    if (consolation && others.length >= 2 && others.length <= MAX_CONSOLATION_TEAMS) {
+      drafts.push(...buildBracket(others, 'consolation', rules.bestOf, rules.scoreFormat));
+    }
+    return drafts;
+  },
+
+  async launchBracket(
+    tournamentId: string, qualifiers: number, consolation: boolean, rules: MatchRules
+  ): Promise<void> {
+    // Classement relu au dernier moment : un score a pu être corrigé depuis l'aperçu
+    const standings = await matchesService.getGeneralStandings(tournamentId);
+    const { error } = await supabase.rpc('launch_bracket', {
+      p_tournament_id: tournamentId,
+      p_matches: matchesService.prepareBracket(standings, qualifiers, consolation, rules),
+    });
+    if (error) throw error;
+  },
+
+  async cancelBracket(tournamentId: string): Promise<void> {
+    const { error } = await supabase.rpc('cancel_bracket', { p_tournament_id: tournamentId });
+    if (error) throw error;
   },
 
   /**
    * Génère la Phase 2 : poules de reclassement basées sur le classement Phase 1.
    * Génère aussi les matchs pour chaque poule Phase 2.
    */
-  async generatePhase2(tournamentId: string, numPools: number): Promise<Pool[]> {
+  async generatePhase2(tournamentId: string, numPools: number, rules?: MatchRules): Promise<Pool[]> {
     const standings = await matchesService.getGeneralStandings(tournamentId);
     const teamIds = standings.map((s) => s.team_id);
-    const pools = await matchesService.generatePools(tournamentId, 2, teamIds, numPools);
+    const pools = await matchesService.generatePools(tournamentId, 2, teamIds, numPools, rules);
 
     for (const pool of pools) {
-      await matchesService.generateMatches(pool.id, pool.score_format, tournamentId);
+      await matchesService.generateMatches(pool.id, pool.score_format, tournamentId, pool.best_of);
     }
 
     const { error: statusError } = await supabase
@@ -357,28 +378,29 @@ export const matchesService = {
    * qui n'applique que les différences : la finalisation peut être relancée après un échec.
    */
   async finalizeTournament(tournamentId: string): Promise<void> {
-    // Vérifier si une Phase 2 existe
-    const { data: phase2Pools, error: phase2Error } = await supabase
-      .from('pools')
-      .select('id')
-      .eq('tournament_id', tournamentId)
-      .eq('phase', 2);
-
-    if (phase2Error) throw phase2Error;
-
-    const hasPhase2 = phase2Pools && phase2Pools.length > 0;
-    const finalPhase: 1 | 2 = hasPhase2 ? 2 : 1;
-
-    // Récupérer les standings finaux par poule
-    const pools = await matchesService.getPoolsWithDetails(tournamentId, finalPhase);
-
-    // Calculer le classement final de chaque équipe
     const finalRanks: { teamId: string; rank: number }[] = [];
-    for (const pool of pools) {
-      const rankStart = pool.pool_rank_start ?? 1;
-      pool.standings.forEach((standing, idx) => {
-        finalRanks.push({ teamId: standing.team_id, rank: rankStart + idx });
-      });
+    const bracketMatches = await matchesService.getBracketMatches(tournamentId);
+
+    if (bracketMatches.length > 0) {
+      if (bracketMatches.some((m) => m.status !== 'finished')) {
+        throw new Error('Tous les matchs du tableau doivent être terminés');
+      }
+      const standings = await matchesService.getGeneralStandings(tournamentId);
+      rankBracketTeams(bracketMatches, standings.map((s) => s.team_id))
+        .forEach((teamId, idx) => finalRanks.push({ teamId, rank: idx + 1 }));
+    } else {
+      // Poules de reclassement, ou poules seules
+      const phase2 = await matchesService.getPoolsWithDetails(tournamentId, 2);
+      if (phase2.length > 0) {
+        for (const pool of phase2) {
+          pool.standings.forEach((standing, idx) => {
+            finalRanks.push({ teamId: standing.team_id, rank: (pool.pool_rank_start ?? 1) + idx });
+          });
+        }
+      } else {
+        const standings = await matchesService.getGeneralStandings(tournamentId);
+        standings.forEach((s, idx) => finalRanks.push({ teamId: s.team_id, rank: idx + 1 }));
+      }
     }
 
     // Récupérer les registrations confirmées pour ce tournoi

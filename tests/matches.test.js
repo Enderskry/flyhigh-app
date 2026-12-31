@@ -28,7 +28,7 @@ async function playPhase({ db, matchesService }, phase) {
     for (const match of db.matches.filter((m) => m.pool_id === pool.id)) {
       const [a, b] = db.match_teams.filter((mt) => mt.match_id === match.id);
       const aWins = a.team_id < b.team_id;
-      await matchesService.saveScore(match.id, a.team_id, aWins ? 21 : 10, b.team_id, aWins ? 10 : 21);
+      await matchesService.saveScore(match.id, [aWins ? [21, 10] : [10, 21]]);
     }
   }
 }
@@ -82,7 +82,7 @@ test('chaque équipe rencontre une fois toutes les autres de sa poule', async ()
   assert.equal(new Set(pairs).size, 10);
 });
 
-test('le classement trie par victoires puis par points marqués', () => {
+test('à égalité de victoires, sets puis différence de points départagent', () => {
   const { matchesService } = setup(0);
   const match = (a, scoreA, b, scoreB) => ({
     status: 'finished',
@@ -127,4 +127,54 @@ test('finaliser signale une écriture bloquée par RLS', async () => {
   failures['registrations:update'] = 'rls';
   await assert.rejects(matchesService.finalizeTournament('t'), /droits insuffisants/);
   assert.notEqual(db.tournaments[0].status, 'finished');
+});
+
+test('15 ou 16 équipes : 3 poules et 8 qualifiées proposées', () => {
+  const { suggestPoolCount, getPoolSizes } = loadService('matches.ts', null);
+  const { getQualifierOptions } = loadService('bracket.ts', null);
+  assert.deepEqual([15, 16].map(suggestPoolCount), [3, 3]);
+  assert.deepEqual(getPoolSizes(16, 3), [6, 5, 5]);
+  for (const n of [15, 16]) assert.equal(getQualifierOptions(n).suggested, 8);
+});
+
+test('entre poules, la place compte avant le nombre brut de victoires', () => {
+  const { matchesService } = setup(0);
+  const team = (team_id, rank, wins, losses) => ({
+    team_id, team_name: team_id, rank, wins, losses, sets_for: wins, sets_against: losses, points_for: 0, points_against: 0,
+  });
+  const ranking = matchesService.rankAcrossPools([
+    { id: 'p1', standings: [team('A1', 1, 5, 0), team('A2', 2, 4, 1), team('A3', 3, 3, 2)] }, // poule de 6
+    { id: 'p2', standings: [team('B1', 1, 3, 1), team('B2', 2, 3, 1), team('B3', 3, 2, 2)] }, // poule de 5
+    { id: 'p3', standings: [team('C1', 1, 4, 0), team('C2', 2, 3, 1), team('C3', 3, 3, 1)] },
+  ]).map((s) => s.team_id);
+  assert.deepEqual(ranking.slice(0, 3).sort(), ['A1', 'B1', 'C1']);
+  // C3 (3 victoires sur 4) passe devant A3 (3 sur 5)
+  assert.deepEqual(ranking.slice(6), ['C3', 'A3', 'B3']);
+});
+
+test('finaliser avec un tableau : refusé s\'il reste un match, puis classement du tableau', async () => {
+  const ctx = setup(4);
+  const { db, matchesService, teamIds } = ctx;
+  const [pool] = await matchesService.generatePools('t', 1, teamIds, 1);
+  await matchesService.generateMatches(pool.id, pool.score_format, 't');
+  await playPhase(ctx, 1); // classement des poules : e00, e01, e02, e03
+
+  const addMatch = (id, match_type, bracket_position, winner, loser) => {
+    db.matches.push({ id, tournament_id: 't', bracket: 'main', match_type, bracket_position, status: 'finished' });
+    db.match_teams.push(
+      { match_id: id, team_id: winner, side: 'team_a', is_winner: true },
+      { match_id: id, team_id: loser, side: 'team_b', is_winner: false });
+  };
+  addMatch('d1', 'semi', 0, 'e03', 'e00');
+  addMatch('d2', 'semi', 1, 'e01', 'e02');
+  addMatch('p', 'third_place', 0, 'e02', 'e00');
+  addMatch('f', 'final', 0, 'e03', 'e01');
+
+  const final = db.matches.find((m) => m.id === 'f');
+  final.status = 'scheduled';
+  await assert.rejects(matchesService.finalizeTournament('t'), /doivent être terminés/);
+  final.status = 'finished';
+  await matchesService.finalizeTournament('t');
+  assert.deepEqual(finalRanks(db), [4, 2, 3, 1]);
+  assert.equal(db.tournaments[0].status, 'finished');
 });

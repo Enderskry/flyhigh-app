@@ -8,51 +8,64 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { ArrowLeft, Trophy } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
+import { supabase } from '@/services/supabase';
 import { matchesService } from '@/services/matches';
-import { PoolWithDetails, Standing } from '@/types';
+import { getMatchLabel } from '@/services/bracket';
+import { getSets } from '@/services/scoring';
+import BracketView from '@/components/match/BracketView';
+import { MatchWithTeams, PoolWithDetails, Standing } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
 export default function TournamentMatchesScreen({ route, navigation }: any) {
   const { tournamentId, teamId } = route.params;
 
-  const [phase1Pool, setPhase1Pool] = useState<PoolWithDetails | null>(null);
-  const [phase2Pool, setPhase2Pool] = useState<PoolWithDetails | null>(null);
-  const [generalStandings, setGeneralStandings] = useState<Standing[]>([]);
-  const [phase1Done, setPhase1Done] = useState(false);
+  const [phase1Pools, setPhase1Pools] = useState<PoolWithDetails[]>([]);
+  const [phase2Pools, setPhase2Pools] = useState<PoolWithDetails[]>([]);
+  const [bracketMatches, setBracketMatches] = useState<MatchWithTeams[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadData();
-    }, [])
-  );
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
-      const [p1Pool, done] = await Promise.all([
-        matchesService.getTeamPool(tournamentId, teamId, 1),
-        matchesService.allMatchesFinished(tournamentId, 1),
+      const [p1, p2, bracket] = await Promise.all([
+        matchesService.getPoolsWithDetails(tournamentId, 1),
+        matchesService.getPoolsWithDetails(tournamentId, 2),
+        matchesService.getBracketMatches(tournamentId),
       ]);
-      setPhase1Pool(p1Pool);
-      setPhase1Done(done);
-
-      if (done) {
-        const [standings, p2Pool] = await Promise.all([
-          matchesService.getGeneralStandings(tournamentId),
-          matchesService.getTeamPool(tournamentId, teamId, 2),
-        ]);
-        setGeneralStandings(standings);
-        setPhase2Pool(p2Pool);
-      }
+      setPhase1Pools(p1);
+      setPhase2Pools(p2);
+      setBracketMatches(bracket);
     } catch {
       Toast.show({ type: 'error', text1: 'Erreur de chargement', position: 'bottom' });
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [tournamentId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+
+      // Plusieurs changements arrivent ensemble : un seul rechargement suffit
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const channel = supabase
+        .channel(`tournament_matches_${tournamentId}`)
+        .on('postgres_changes', {
+          event: '*', schema: 'public', table: 'matches', filter: `tournament_id=eq.${tournamentId}`,
+        }, () => {
+          clearTimeout(timer);
+          timer = setTimeout(loadData, 500);
+        })
+        .subscribe();
+
+      return () => {
+        clearTimeout(timer);
+        supabase.removeChannel(channel);
+      };
+    }, [loadData, tournamentId])
+  );
 
   if (loading) {
     return (
@@ -62,10 +75,19 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
     );
   }
 
+  const isMine = (match: MatchWithTeams) => match.match_teams.some((mt) => mt.team_id === teamId);
+  const findMyPool = (pools: PoolWithDetails[]) => pools.find((p) => p.teams.some((t) => t.id === teamId));
+  const myPhase1Pool = findMyPool(phase1Pools);
+  const myPhase2Pool = findMyPool(phase2Pools);
+  const phase1Done = phase1Pools.length > 0
+    && phase1Pools.every((p) => p.matches.length > 0 && p.matches.every((m) => m.status === 'finished'));
+  const myBracketMatches = bracketMatches.filter(isMine);
+  const nextBracketMatch = myBracketMatches.find((m) => m.status !== 'finished');
+
   return (
     <SafeAreaView style={commonStyles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} accessibilityLabel="Retour">
           <ArrowLeft size={24} color={theme.colors.gray[900]} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Mes matchs</Text>
@@ -76,134 +98,89 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} />}
       >
-        {/* Phase 1 */}
-        {phase1Pool && (
+        {nextBracketMatch && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Phase 1 — Poule {phase1Pool.pool_name}</Text>
-
-            {phase1Pool.matches
-              .filter((m) => m.match_teams?.some((mt) => mt.team_id === teamId))
-              .map((match) => {
-                const mine = match.match_teams?.find((mt) => mt.team_id === teamId);
-                const opponent = match.match_teams?.find((mt) => mt.team_id !== teamId);
-                const finished = match.status === 'finished';
-                return (
-                  <View
-                    key={match.id}
-                    style={[
-                      styles.matchCard,
-                      finished && mine?.is_winner && styles.matchWin,
-                      finished && mine && !mine.is_winner && styles.matchLoss,
-                    ]}
-                  >
-                    <View style={styles.matchTeamsRow}>
-                      <Text style={styles.matchTeamName} numberOfLines={1}>
-                        {(mine as any)?.teams?.team_name ?? '—'}
-                      </Text>
-                      <Text style={styles.matchVs}>vs</Text>
-                      <Text style={[styles.matchTeamName, { textAlign: 'right' }]} numberOfLines={1}>
-                        {(opponent as any)?.teams?.team_name ?? '—'}
-                      </Text>
-                    </View>
-                    {finished ? (
-                      <View style={styles.matchScoreRow}>
-                        <Text style={[styles.matchScoreNum, { color: mine?.is_winner ? theme.colors.success : theme.colors.error }]}>
-                          {mine?.score_set1 ?? 0}
-                        </Text>
-                        <Text style={styles.matchScoreSep}>–</Text>
-                        <Text style={[styles.matchScoreNum, { color: mine?.is_winner ? theme.colors.error : theme.colors.success }]}>
-                          {opponent?.score_set1 ?? 0}
-                        </Text>
-                        <Text style={[styles.matchOutcome, { color: mine?.is_winner ? theme.colors.success : theme.colors.error }]}>
-                          {mine?.is_winner ? '✓ Victoire' : '✗ Défaite'}
-                        </Text>
-                      </View>
-                    ) : (
-                      <Text style={styles.matchPending}>À jouer</Text>
-                    )}
-                  </View>
-                );
-              })}
-
-            <Text style={styles.subTitle}>Classement poule</Text>
-            <StandingsList standings={phase1Pool.standings} myTeamId={teamId} />
+            <Text style={styles.sectionTitle}>Prochain match</Text>
+            <Text style={styles.nextLabel}>{getMatchLabel(nextBracketMatch)}</Text>
+            <MatchCard match={nextBracketMatch} teamId={teamId} />
           </View>
         )}
 
-        {/* Classement général (Phase 1 terminée) */}
-        {phase1Done && generalStandings.length > 0 && (
+        {/* Tableau final */}
+        <BracketView matches={bracketMatches} bracket="main" teamId={teamId} />
+        <BracketView matches={bracketMatches} bracket="consolation" teamId={teamId} />
+
+        {/* Poules de reclassement */}
+        {myPhase2Pool && (
+          <PoolBlock title={`Reclassement, poule ${myPhase2Pool.pool_name}`} pool={myPhase2Pool} teamId={teamId} />
+        )}
+
+        {myPhase1Pool && (
+          <PoolBlock title={`Poule ${myPhase1Pool.pool_name}`} pool={myPhase1Pool} teamId={teamId} />
+        )}
+
+        {phase1Done && (
           <View style={styles.section}>
             <View style={styles.sectionTitleRow}>
               <Trophy size={18} color={theme.colors.warning} />
-              <Text style={styles.sectionTitle}>Classement général</Text>
+              <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Classement après les poules</Text>
             </View>
-            <StandingsList standings={generalStandings} myTeamId={teamId} />
+            <StandingsList standings={matchesService.rankAcrossPools(phase1Pools)} myTeamId={teamId} />
           </View>
         )}
 
-        {/* Phase 2 */}
-        {phase2Pool && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Phase 2 — Poule {phase2Pool.pool_name}</Text>
-
-            {phase2Pool.matches
-              .filter((m) => m.match_teams?.some((mt) => mt.team_id === teamId))
-              .map((match) => {
-                const mine = match.match_teams?.find((mt) => mt.team_id === teamId);
-                const opponent = match.match_teams?.find((mt) => mt.team_id !== teamId);
-                const finished = match.status === 'finished';
-                return (
-                  <View
-                    key={match.id}
-                    style={[
-                      styles.matchCard,
-                      finished && mine?.is_winner && styles.matchWin,
-                      finished && mine && !mine.is_winner && styles.matchLoss,
-                    ]}
-                  >
-                    <View style={styles.matchTeamsRow}>
-                      <Text style={styles.matchTeamName} numberOfLines={1}>
-                        {(mine as any)?.teams?.team_name ?? '—'}
-                      </Text>
-                      <Text style={styles.matchVs}>vs</Text>
-                      <Text style={[styles.matchTeamName, { textAlign: 'right' }]} numberOfLines={1}>
-                        {(opponent as any)?.teams?.team_name ?? '—'}
-                      </Text>
-                    </View>
-                    {finished ? (
-                      <View style={styles.matchScoreRow}>
-                        <Text style={[styles.matchScoreNum, { color: mine?.is_winner ? theme.colors.success : theme.colors.error }]}>
-                          {mine?.score_set1 ?? 0}
-                        </Text>
-                        <Text style={styles.matchScoreSep}>–</Text>
-                        <Text style={[styles.matchScoreNum, { color: mine?.is_winner ? theme.colors.error : theme.colors.success }]}>
-                          {opponent?.score_set1 ?? 0}
-                        </Text>
-                        <Text style={[styles.matchOutcome, { color: mine?.is_winner ? theme.colors.success : theme.colors.error }]}>
-                          {mine?.is_winner ? '✓ Victoire' : '✗ Défaite'}
-                        </Text>
-                      </View>
-                    ) : (
-                      <Text style={styles.matchPending}>À jouer</Text>
-                    )}
-                  </View>
-                );
-              })}
-
-            <Text style={styles.subTitle}>Classement poule</Text>
-            <StandingsList standings={phase2Pool.standings} myTeamId={teamId} />
-          </View>
-        )}
-
-        {!phase1Pool && (
+        {phase1Pools.length === 0 && (
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>Les poules n'ont pas encore été générées</Text>
+            <Text style={styles.emptyText}>Les poules n'ont pas encore été créées</Text>
           </View>
         )}
 
         <View style={{ height: 100 }} />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function PoolBlock({ title, pool, teamId }: { title: string; pool: PoolWithDetails; teamId: string }) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {pool.matches
+        .filter((m) => m.match_teams.some((mt) => mt.team_id === teamId))
+        .map((match) => <MatchCard key={match.id} match={match} teamId={teamId} />)}
+      <Text style={styles.subTitle}>Classement de la poule</Text>
+      <StandingsList standings={pool.standings} myTeamId={teamId} />
+    </View>
+  );
+}
+
+function MatchCard({ match, teamId }: { match: MatchWithTeams; teamId: string }) {
+  const mine = match.match_teams.find((mt) => mt.team_id === teamId);
+  const opponent = match.match_teams.find((mt) => mt.team_id !== teamId);
+  const finished = match.status === 'finished';
+  const won = !!mine?.is_winner;
+  const outcomeColor = won ? '#2e7d32' : '#c62828';
+
+  return (
+    <View style={[styles.matchCard, finished && (won ? styles.matchWin : styles.matchLoss)]}>
+      <View style={styles.matchTeamsRow}>
+        <Text style={styles.matchTeamName} numberOfLines={1}>{mine?.teams?.team_name ?? '—'}</Text>
+        <Text style={styles.matchVs}>vs</Text>
+        <Text style={[styles.matchTeamName, { textAlign: 'right' }]} numberOfLines={1}>
+          {opponent?.teams?.team_name ?? 'À déterminer'}
+        </Text>
+      </View>
+      {finished ? (
+        <View style={styles.matchScoreRow}>
+          {getSets(mine, opponent).map(([own, other], i) => (
+            <Text key={i} style={styles.matchScoreNum}>{own}–{other}</Text>
+          ))}
+          <Text style={[styles.matchOutcome, { color: outcomeColor }]}>{won ? 'Victoire' : 'Défaite'}</Text>
+        </View>
+      ) : (
+        <Text style={styles.matchPending}>À jouer</Text>
+      )}
+    </View>
   );
 }
 
@@ -214,7 +191,7 @@ function StandingsList({ standings, myTeamId }: { standings: Standing[]; myTeamI
       {myRank && (
         <View style={styles.myRankBadge}>
           <Text style={styles.myRankText}>
-            📍 Tu es <Text style={styles.myRankBold}>{myRank.rank}e sur {standings.length}</Text>
+            📍 Tu es <Text style={styles.myRankBold}>{myRank.rank === 1 ? '1er' : `${myRank.rank}e`} sur {standings.length}</Text>
           </Text>
         </View>
       )}
@@ -316,14 +293,15 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.lg,
     fontWeight: theme.fontWeight.bold,
   },
-  matchScoreSep: {
-    fontSize: theme.fontSize.md,
-    color: theme.colors.gray[400],
-  },
   matchOutcome: {
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.medium,
     marginLeft: theme.spacing.xs,
+  },
+  nextLabel: {
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.gray[600],
+    marginBottom: theme.spacing.sm,
   },
   matchPending: {
     fontSize: theme.fontSize.sm,
