@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 import { COLORS, SCREEN_NAMES } from '@/utils/constants';
 import { useState, useEffect } from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { supabase } from '@/services/supabase';
+import { authService } from '@/services/auth';
 
 // Screens  Joueur
 import LoginScreen from '@/screens/auth/LoginScreen';
@@ -107,35 +107,34 @@ function MainTabs() {
 // Navigation principale
 export function AppNavigation() {
   const { session } = useAuthStore();
-  const [isClub, setIsClub] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const user = session?.user;
+  // Résultat gardé avec l'id du compte : il ne vaut que pour ce compte
+  const [checked, setChecked] = useState<{ userId: string; isClub: boolean } | null>(null);
 
   useEffect(() => {
-    if (session) {
-      checkIfUserIsClub();
-    } else {
-      setLoading(false);
+    if (!user) {
+      setChecked(null);
+      return;
     }
-  }, [session]);
 
-  const checkIfUserIsClub = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+    let cancelled = false;
+    authService
+      .isClubAccount(user)
+      .catch((error) => {
+        console.error('Erreur check club:', error);
+        return user.user_metadata?.user_type === 'club';
+      })
+      .then((isClub) => {
+        if (!cancelled) setChecked({ userId: user.id, isClub });
+      });
 
-      const { data: club } = await supabase
-        .from('clubs')
-        .select('id')
-        .eq('user_id', user.id)
-        .maybeSingle();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
-      setIsClub(!!club);
-    } catch (error) {
-      console.error('Erreur check club:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loading = !!user && checked?.userId !== user.id;
+  const isClub = !!checked?.isClub;
 
   if (loading) {
     return (
@@ -176,8 +175,6 @@ export function AppNavigation() {
 }
 // Bottom Tabs CLUB (nouveau)
 function ClubTabs() {
-  console.log("CLUBS");
-
   return (
     <Tab.Navigator
       screenOptions={{

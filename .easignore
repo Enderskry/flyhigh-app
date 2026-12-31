@@ -1,0 +1,40 @@
+# Fichiers non envoyés à EAS Build.
+# Ce fichier remplace .gitignore pour EAS : il en reprend donc les règles.
+# Ne pas mettre de « / » à la fin des dossiers : EAS ne les ignorerait pas à la copie.
+
+# Outils et documentation, inutiles pour compiler (.claude contient parfois
+# un lien symbolique que Windows refuse de copier)
+.claude
+.agents
+.superpowers
+.github
+/docs
+/tests
+/supabase
+
+# Repris de .gitignore
+node_modules
+.vscode
+.expo
+dist
+web-build
+expo-env.d.ts
+.kotlin
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+*.pem
+.env*.local
+.worktrees
+*.tsbuildinfo
+/ios
+/android
+.env
