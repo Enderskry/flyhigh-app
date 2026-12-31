@@ -58,7 +58,7 @@ Several screens use **Supabase Realtime** subscriptions for live updates (matche
 
 Team stats, `current_teams` and the team limit are maintained by DB triggers (`supabase/migrations/`), not by the app. Invite codes live in `team_invites` and go through the `generate_invite_code` / `join_team_by_code` RPCs.
 
-Scores and the final bracket go through the `save_match_score` / `launch_bracket` / `cancel_bracket` RPCs, never direct writes: `save_match_score` also moves the winner to the next round. The court schedule goes through `save_schedule` / `shift_schedule`. The refereeing team uses `referee_live_score` / `referee_save_score` (only for its own match, only until the match has a score).
+Scores and the final bracket go through the `save_match_score` / `launch_bracket` / `cancel_bracket` RPCs, never direct writes: `save_match_score` also moves the winner to the next round. The court schedule goes through `save_schedule` / `shift_schedule`. The refereeing team uses `referee_live_score` / `referee_save_score` (only for its own match, only until the match has a score); `start_refereeing` reserves the match for one player, `release_refereeing` frees it.
 
 In-app notifications are created only by DB triggers (`notify_*`), never by the app: `notifications` has no insert policy.
 

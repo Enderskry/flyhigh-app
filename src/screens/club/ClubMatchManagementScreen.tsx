@@ -450,6 +450,10 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
         match={selectedMatch}
         onClose={() => setModalVisible(false)}
         onSave={handleSaveScore}
+        onReleaseReferee={async (matchId) => {
+          await matchesService.releaseRefereeing(matchId);
+          await refreshMatches();
+        }}
       />
     </SafeAreaView>
   );

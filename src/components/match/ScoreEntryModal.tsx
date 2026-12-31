@@ -16,11 +16,13 @@ interface Props {
   onClose: () => void;
   /** Une liste vide efface le score. Une erreur est affichée dans la fenêtre. */
   onSave: (matchId: string, sets: SetScore[]) => Promise<void>;
+  /** Laisse un autre joueur de l'équipe reprendre l'arbitrage */
+  onReleaseReferee: (matchId: string) => Promise<void>;
 }
 
 type SetInput = [string, string];
 
-export default function ScoreEntryModal({ visible, match, onClose, onSave }: Props) {
+export default function ScoreEntryModal({ visible, match, onClose, onSave, onReleaseReferee }: Props) {
   const [inputs, setInputs] = useState<SetInput[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -61,12 +63,11 @@ export default function ScoreEntryModal({ visible, match, onClose, onSave }: Pro
     }));
   };
 
-  const submit = async (values: SetScore[]) => {
-    if (!match) return;
+  const run = async (action: () => Promise<void>) => {
     setSaving(true);
     setSaveError(null);
     try {
-      await onSave(match.id, values);
+      await action();
       onClose();
     } catch (err: any) {
       setSaveError(err?.message ?? "Le score n'a pas pu être enregistré");
@@ -76,6 +77,8 @@ export default function ScoreEntryModal({ visible, match, onClose, onSave }: Pro
   };
 
   if (!match) return null;
+
+  const submit = (values: SetScore[]) => run(() => onSave(match.id, values));
 
   return (
     <Modal
@@ -157,6 +160,16 @@ export default function ScoreEntryModal({ visible, match, onClose, onSave }: Pro
                 </Text>
             }
           </TouchableOpacity>
+
+          {match.status !== 'finished' && !!match.referee_user_id && (
+            <TouchableOpacity
+              style={styles.clearBtn}
+              onPress={() => run(() => onReleaseReferee(match.id))}
+              disabled={saving}
+            >
+              <Text style={styles.releaseText}>Laisser un autre joueur arbitrer (score gardé)</Text>
+            </TouchableOpacity>
+          )}
 
           {match.status !== 'scheduled' && (
             <TouchableOpacity style={styles.clearBtn} onPress={() => submit([])} disabled={saving}>
@@ -253,6 +266,7 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.sm,
   },
   clearBtn: { padding: theme.spacing.md, alignItems: 'center' },
+  releaseText: { fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold, color: theme.colors.primaryDark },
   clearBtnText: {
     fontSize: theme.fontSize.sm,
     fontWeight: theme.fontWeight.semibold,

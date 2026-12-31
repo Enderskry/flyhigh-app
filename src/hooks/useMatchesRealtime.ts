@@ -47,6 +47,7 @@ export function applyLive(matches: MatchWithTeams[], live: Match): MatchWithTeam
     ? {
       ...m, status: live.status, live_sets: live.live_sets, scheduled_time: live.scheduled_time,
       court_number: live.court_number, referee_team_id: live.referee_team_id,
+      referee_user_id: live.referee_user_id,
     }
     : m));
 }

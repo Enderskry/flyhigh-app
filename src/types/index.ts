@@ -193,6 +193,8 @@ export interface Match {
   referee_team_id?: string | null;
   /** Score du match en cours, compté par l'arbitre */
   live_sets?: SetScore[] | null;
+  /** Joueur qui compte les points : les autres membres de son équipe sont bloqués */
+  referee_user_id?: string | null;
 
   // Relations
   match_teams?: MatchTeam[];

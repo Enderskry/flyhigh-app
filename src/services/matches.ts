@@ -320,6 +320,18 @@ export const matchesService = {
     return data as any;
   },
 
+  /** Réserve l'arbitrage : refusé si un coéquipier l'a déjà lancé. */
+  async startRefereeing(matchId: string): Promise<void> {
+    const { error } = await supabase.rpc('start_refereeing', { p_match_id: matchId });
+    if (error) throw error;
+  },
+
+  /** Libère l'arbitrage pour un coéquipier, en gardant le score. */
+  async releaseRefereeing(matchId: string): Promise<void> {
+    const { error } = await supabase.rpc('release_refereeing', { p_match_id: matchId });
+    if (error) throw error;
+  },
+
   /** Points en cours, envoyés par l'équipe qui arbitre. */
   async sendLiveScore(matchId: string, sets: SetScore[]): Promise<void> {
     const { error } = await supabase.rpc('referee_live_score', { p_match_id: matchId, p_sets: sets });

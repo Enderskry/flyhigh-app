@@ -20,6 +20,8 @@ En phase finale, les équipes éliminées sont souvent parties. L'appli ne dési
 
 - Un joueur de l'équipe qui arbitre ouvre le match avec « Commencer à arbitrer » : score géant, un appui ajoute un point, « − » en retire un.
 - Le score en cours est visible en direct. Sans réseau, il est gardé sur le téléphone puis envoyé.
+- L'écran passe à l'horizontal, avec un bouton « Changer de côté ».
+- Le premier joueur qui commence bloque ses coéquipiers. Il peut laisser la main, et le club peut libérer la place ; le score est gardé.
 - Une fois le score final envoyé, seul le club peut le corriger.
 - Le club peut désactiver l'option dans les réglages du planning.
 

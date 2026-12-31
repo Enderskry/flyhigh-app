@@ -14,6 +14,8 @@ import { getMatchLabel } from '@/services/bracket';
 import { getSets } from '@/services/scoring';
 import { compareSchedule, describeSlot } from '@/services/schedule';
 import { describeLive } from '@/services/referee';
+import { refereeStorage } from '@/utils/refereeStorage';
+import { useAuthStore } from '@/stores/authStore';
 import { applyLive, useMatchesRealtime } from '@/hooks/useMatchesRealtime';
 import BracketView from '@/components/match/BracketView';
 import { MatchWithTeams, PoolWithDetails, SetScore, Standing } from '@/types';
@@ -22,6 +24,7 @@ import { commonStyles } from '@/styles/commonStyles';
 
 export default function TournamentMatchesScreen({ route, navigation }: any) {
   const { tournamentId, teamId } = route.params;
+  const userId = useAuthStore((state) => state.user?.id);
 
   const [phase1Pools, setPhase1Pools] = useState<PoolWithDetails[]>([]);
   const [phase2Pools, setPhase2Pools] = useState<PoolWithDetails[]>([]);
@@ -58,6 +61,19 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
     setBracketMatches((current) => applyLive(current, live));
   });
 
+  const handOver = async (matchId: string) => {
+    try {
+      const unsent = await refereeStorage.get(matchId);
+      if (unsent) await matchesService.sendLiveScore(matchId, unsent);
+      await matchesService.releaseRefereeing(matchId);
+      await refereeStorage.clear(matchId);
+      Toast.show({ type: 'success', text1: 'Un coéquipier peut prendre la suite', position: 'bottom' });
+      loadData();
+    } catch (err: any) {
+      Toast.show({ type: 'error', text1: "L'arbitrage n'a pas pu être laissé", text2: err?.message, position: 'bottom' });
+    }
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={[commonStyles.container, commonStyles.center]}>
@@ -66,6 +82,7 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
     );
   }
 
+  const takenByOther = (match: MatchWithTeams) => !!match.referee_user_id && match.referee_user_id !== userId;
   const isMine = (match: MatchWithTeams) => match.match_teams.some((mt) => mt.team_id === teamId);
   const findMyPool = (pools: PoolWithDetails[]) => pools.find((p) => p.teams.some((t) => t.id === teamId));
   const myPhase1Pool = findMyPool(phase1Pools);
@@ -116,7 +133,10 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
                   {match.status === 'ongoing' && (
                     <Text style={styles.live}>En direct : {describeLive(match.live_sets)}</Text>
                   )}
-                  {refereeScoring && match.match_teams.length === 2 && (
+                  {takenByOther(match) && (
+                    <Text style={styles.refereeTaken}>Un coéquipier arbitre déjà ce match</Text>
+                  )}
+                  {refereeScoring && match.match_teams.length === 2 && !takenByOther(match) && (
                     <TouchableOpacity
                       style={styles.refereeBtn}
                       onPress={() => navigation.navigate('Referee', { matchId: match.id })}
@@ -124,6 +144,11 @@ export default function TournamentMatchesScreen({ route, navigation }: any) {
                       <Text style={styles.refereeBtnText}>
                         {match.status === 'ongoing' ? "Reprendre l'arbitrage" : 'Commencer à arbitrer'}
                       </Text>
+                    </TouchableOpacity>
+                  )}
+                  {!!userId && match.referee_user_id === userId && (
+                    <TouchableOpacity style={styles.handOverBtn} onPress={() => handOver(match.id)}>
+                      <Text style={styles.handOverText}>Laisser la main à un coéquipier</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -348,6 +373,9 @@ const styles = StyleSheet.create({
     borderRadius: theme.borderRadius.md,
     backgroundColor: theme.colors.primaryDark,
   },
+  refereeTaken: { marginTop: theme.spacing.sm, fontSize: theme.fontSize.sm, color: theme.colors.gray[700] },
+  handOverBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  handOverText: { color: theme.colors.primaryDark, fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold },
   refereeBtnText: { color: theme.colors.white, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold },
   refereeTeams: { fontSize: theme.fontSize.sm, color: theme.colors.gray[800] },
   matchPending: {

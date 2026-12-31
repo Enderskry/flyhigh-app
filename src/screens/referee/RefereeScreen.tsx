@@ -3,9 +3,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { ArrowLeft, ArrowUpDown, Minus, WifiOff } from 'lucide-react-native';
+import { ArrowLeft, ArrowLeftRight, ArrowUpDown, Minus, WifiOff } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
 import { matchesService } from '@/services/matches';
 import { getMatchLabel } from '@/services/bracket';
@@ -15,6 +15,7 @@ import {
   reopenPreviousSet, startNextSet, wouldEndMatch,
 } from '@/services/referee';
 import { MatchWithTeams, SetScore } from '@/types';
+import { refereeStorage } from '@/utils/refereeStorage';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
@@ -22,13 +23,13 @@ const COLORS = ['#1e3a8a', '#9a3412'] as const;
 const SYNC_DELAY = 800;
 const RETRY_DELAY = 8000;
 
-const storageKey = (matchId: string) => `referee_${matchId}`;
 /** Refus de la base (match déjà terminé, droits…) : inutile de réessayer. */
 const isRefusal = (error: any) => error?.code === 'P0001';
 
 export default function RefereeScreen({ route, navigation }: any) {
   const { matchId } = route.params;
   const { width, height } = useWindowDimensions();
+  const landscape = width > height;
 
   const [match, setMatch] = useState<MatchWithTeams | null>(null);
   const [sets, setSets] = useState<SetScore[]>(EMPTY_SCORE);
@@ -43,6 +44,13 @@ export default function RefereeScreen({ route, navigation }: any) {
   const latest = useRef<SetScore[]>(EMPTY_SCORE);
   const closed = useRef(false);
 
+  // Horizontal pendant le match. Si l'appareil refuse, l'affichage s'adapte.
+  useEffect(() => {
+    const { OrientationLock, lockAsync } = ScreenOrientation;
+    lockAsync(OrientationLock.LANDSCAPE).catch(() => {});
+    return () => { lockAsync(OrientationLock.PORTRAIT_UP).catch(() => {}); };
+  }, []);
+
   // L'écran reste allumé pendant le match (certains navigateurs refusent : sans gravité)
   useEffect(() => {
     activateKeepAwakeAsync('referee').catch(() => {});
@@ -52,22 +60,23 @@ export default function RefereeScreen({ route, navigation }: any) {
   const load = useCallback(async () => {
     setLoadError(null);
     try {
+      await matchesService.startRefereeing(matchId);
       const [loaded, stored] = await Promise.all([
         matchesService.getMatch(matchId),
-        AsyncStorage.getItem(storageKey(matchId)),
+        refereeStorage.get(matchId),
       ]);
-      if (loaded.status === 'finished') {
-        await AsyncStorage.removeItem(storageKey(matchId));
-        setLoadError('Ce match a déjà un score. Seul le club peut le corriger.');
-        return;
-      }
       // Un score pas encore envoyé depuis ce téléphone passe avant celui du serveur
-      const initial: SetScore[] = stored ? JSON.parse(stored) : loaded.live_sets ?? EMPTY_SCORE;
+      const initial: SetScore[] = stored ?? loaded.live_sets ?? EMPTY_SCORE;
       latest.current = initial;
       setSets(initial);
       setMatch(loaded);
       if (stored) scheduleSync(0);
     } catch (error) {
+      if (isRefusal(error)) {
+        await refereeStorage.clear(matchId);
+        setLoadError((error as any).message);
+        return;
+      }
       console.error('Erreur arbitrage :', error);
       setLoadError('Le match n\'a pas pu être chargé. Vérifie ta connexion.');
     }
@@ -95,11 +104,11 @@ export default function RefereeScreen({ route, navigation }: any) {
     try {
       await matchesService.sendLiveScore(matchId, sent);
       setOffline(false);
-      if (sent === latest.current) await AsyncStorage.removeItem(storageKey(matchId));
+      if (sent === latest.current) await refereeStorage.clear(matchId);
     } catch (error: any) {
       if (closed.current) return;
       if (isRefusal(error)) {
-        await AsyncStorage.removeItem(storageKey(matchId));
+        await refereeStorage.clear(matchId);
         closed.current = true;
         setMatch(null);
         setLoadError(error.message);
@@ -115,8 +124,26 @@ export default function RefereeScreen({ route, navigation }: any) {
     latest.current = next;
     setSets(next);
     // Gardé sur le téléphone tant que le serveur ne l'a pas reçu
-    AsyncStorage.setItem(storageKey(matchId), JSON.stringify(next)).catch(() => {});
+    refereeStorage.set(matchId, next).catch(() => {});
     scheduleSync(SYNC_DELAY);
+  };
+
+  // Quitter avant le premier point laisse la place à un coéquipier
+  const leave = async () => {
+    const [[a, b]] = latest.current;
+    if (latest.current.length === 1 && a === 0 && b === 0) {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      closed.current = true;
+      try {
+        await matchesService.sendLiveScore(matchId, latest.current);
+        await refereeStorage.clear(matchId);
+        await matchesService.releaseRefereeing(matchId);
+      } catch (error) {
+        console.error('Arbitrage non libéré :', error);
+      }
+    }
+    navigation.goBack();
   };
 
   const finishMatch = async () => {
@@ -127,7 +154,7 @@ export default function RefereeScreen({ route, navigation }: any) {
     try {
       await matchesService.sendFinalScore(matchId, latest.current);
       closed.current = true;
-      await AsyncStorage.removeItem(storageKey(matchId));
+      await refereeStorage.clear(matchId);
       Toast.show({ type: 'success', text1: 'Score envoyé', text2: 'Merci pour l\'arbitrage !', position: 'bottom' });
       navigation.goBack();
     } catch (error: any) {
@@ -164,89 +191,111 @@ export default function RefereeScreen({ route, navigation }: any) {
   const endsMatch = wouldEndMatch(sets, rules);
   const tied = current[0] === current[1];
   const canReopen = reopenPreviousSet(sets) !== sets;
-  const digitSize = Math.min(width * 0.6, height * 0.25);
+  // À l'horizontal : la moitié de la largeur, moins la colonne du « − »
+  const digitSize = landscape
+    ? Math.min((width / 2 - 104) * 0.78, (height - 104) * 0.88)
+    : Math.min(width * 0.6, height * 0.25);
 
   const goNext = () => (endsMatch ? setConfirming('match') : update(startNextSet(sets)));
   const winner = names[evaluateMatch(sets, rules.bestOf, rules.format).winner === 'team_b' ? 1 : 0];
 
-  const half = (side: 0 | 1) => (
-    <View key={side} style={[styles.half, { backgroundColor: COLORS[side] }]}>
-      <TouchableOpacity
-        style={styles.tapArea}
-        activeOpacity={0.8}
-        onPress={() => update(changePoint(latest.current, side, 1, rules))}
-        accessibilityRole="button"
-        accessibilityLabel={`Ajouter un point à ${names[side]}, ${current[side]} points`}
-      >
-        <Text style={styles.teamName} numberOfLines={1}>{names[side]}</Text>
-        <Text
-          style={[styles.points, { fontSize: digitSize, lineHeight: digitSize * 1.05 }]}
-          allowFontScaling={false}
+  const half = (side: 0 | 1, position: 0 | 1) => {
+    // À l'horizontal, le « − » et les sets se placent du côté extérieur
+    const outer = landscape && position === 1 ? 'right' : 'left';
+    return (
+      <View key={side} style={[styles.half, { backgroundColor: COLORS[side] }]}>
+        <TouchableOpacity
+          style={[styles.tapArea, landscape && (outer === 'left' ? styles.tapLeft : styles.tapRight)]}
+          activeOpacity={0.8}
+          onPress={() => update(changePoint(latest.current, side, 1, rules))}
+          accessibilityRole="button"
+          accessibilityLabel={`Ajouter un point à ${names[side]}, ${current[side]} points`}
         >
-          {current[side]}
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.minusBtn}
-        onPress={() => update(changePoint(latest.current, side, -1, rules))}
-        accessibilityRole="button"
-        accessibilityLabel={`Retirer un point à ${names[side]}`}
-      >
-        <Minus size={32} color={theme.colors.white} />
-      </TouchableOpacity>
-      {rules.bestOf === 3 && (
-        <Text style={styles.setsWon}>{setsWon[side]} set{setsWon[side] > 1 ? 's' : ''}</Text>
-      )}
+          <Text style={styles.teamName} numberOfLines={1}>{names[side]}</Text>
+          <Text
+            style={[styles.points, { fontSize: digitSize, lineHeight: digitSize * 1.05 }]}
+            allowFontScaling={false}
+          >
+            {current[side]}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.minusBtn, { [outer]: theme.spacing.md }]}
+          onPress={() => update(changePoint(latest.current, side, -1, rules))}
+          accessibilityRole="button"
+          accessibilityLabel={`Retirer un point à ${names[side]}`}
+        >
+          <Minus size={32} color={theme.colors.white} />
+        </TouchableOpacity>
+        {rules.bestOf === 3 && (
+          <Text style={[styles.setsWon, landscape ? { top: theme.spacing.md, [outer]: theme.spacing.md } : styles.setsWonPortrait]}>
+            {setsWon[side]} set{setsWon[side] > 1 ? 's' : ''}
+          </Text>
+        )}
+      </View>
+    );
+  };
+
+  const setInfo = `${rules.bestOf === 3 ? `Set ${sets.length} · ` : ''}en ${getSetTarget(rules.format, sets.length - 1)} points`
+    + (done.length > 0 ? `  (${describeLive(done)})` : '');
+  const status = offline ? (
+    <View style={styles.offline}>
+      <WifiOff size={16} color="#fde68a" />
+      <Text style={styles.offlineText}>Hors ligne, score gardé sur ce téléphone</Text>
     </View>
+  ) : null;
+  const action = over ? (
+    <TouchableOpacity style={styles.primaryBtn} onPress={goNext}>
+      <Text style={styles.primaryText}>{endsMatch ? 'Terminer le match' : 'Set suivant'}</Text>
+    </TouchableOpacity>
+  ) : canReopen ? (
+    <TouchableOpacity style={styles.linkBtn} onPress={() => update(reopenPreviousSet(sets))}>
+      <Text style={styles.linkText}>Revenir au set précédent</Text>
+    </TouchableOpacity>
+  ) : (
+    <TouchableOpacity style={styles.linkBtn} onPress={() => setConfirming('set')} disabled={tied}>
+      <Text style={[styles.linkText, tied && styles.linkDisabled]}>
+        {rules.bestOf === 3 ? 'Arrêter le set ici' : 'Arrêter le match ici'}
+      </Text>
+    </TouchableOpacity>
   );
+  const SwapIcon = landscape ? ArrowLeftRight : ArrowUpDown;
+  const [first, second]: [0 | 1, 0 | 1] = swapped ? [1, 0] : [0, 1];
 
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()} accessibilityLabel="Retour">
+        <TouchableOpacity style={styles.iconBtn} onPress={leave} accessibilityLabel="Retour">
           <ArrowLeft size={24} color={theme.colors.white} />
         </TouchableOpacity>
-        <Text style={styles.headerText} numberOfLines={1}>
-          {getMatchLabel(match)}{match.court_number ? ` · Terrain ${match.court_number}` : ''}
-        </Text>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => setSwapped((s) => !s)} accessibilityLabel="Changer de côté">
-          <ArrowUpDown size={24} color={theme.colors.white} />
+        <View style={styles.headerInfo}>
+          {landscape && <Text style={styles.headerSet} numberOfLines={1}>{setInfo}</Text>}
+          <Text style={styles.headerText} numberOfLines={1}>
+            {getMatchLabel(match)}{match.court_number ? ` · Terrain ${match.court_number}` : ''}
+          </Text>
+          {landscape && status}
+        </View>
+        {landscape && action}
+        <TouchableOpacity style={styles.swapBtn} onPress={() => setSwapped((s) => !s)} accessibilityRole="button">
+          <SwapIcon size={20} color={theme.colors.white} />
+          <Text style={styles.swapText}>Changer de côté</Text>
         </TouchableOpacity>
       </View>
 
-      {half(swapped ? 1 : 0)}
-
-      <View style={styles.middle}>
-        <Text style={styles.middleText}>
-          {rules.bestOf === 3 ? `Set ${sets.length} · ` : ''}en {getSetTarget(rules.format, sets.length - 1)} points
-          {done.length > 0 ? `  (${describeLive(done)})` : ''}
-        </Text>
-        {offline && (
-          <View style={styles.offline}>
-            <WifiOff size={16} color="#fde68a" />
-            <Text style={styles.offlineText}>Hors ligne, score gardé sur ce téléphone</Text>
+      <View style={[styles.board, landscape && styles.boardLandscape]}>
+        {half(first, 0)}
+        {!landscape && (
+          <View style={styles.middle}>
+            <Text style={styles.middleText}>{setInfo}</Text>
+            {status}
+            {action}
           </View>
         )}
-        {over ? (
-          <TouchableOpacity style={styles.primaryBtn} onPress={goNext}>
-            <Text style={styles.primaryText}>{endsMatch ? 'Terminer le match' : 'Set suivant'}</Text>
-          </TouchableOpacity>
-        ) : canReopen ? (
-          <TouchableOpacity style={styles.linkBtn} onPress={() => update(reopenPreviousSet(sets))}>
-            <Text style={styles.linkText}>Revenir au set précédent</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity style={styles.linkBtn} onPress={() => setConfirming('set')} disabled={tied}>
-            <Text style={[styles.linkText, tied && styles.linkDisabled]}>
-              {rules.bestOf === 3 ? 'Arrêter le set ici' : 'Arrêter le match ici'}
-            </Text>
-          </TouchableOpacity>
-        )}
+        {half(second, 1)}
       </View>
 
-      {half(swapped ? 0 : 1)}
-
-      <Modal visible={confirming !== null} transparent animationType="fade" onRequestClose={() => setConfirming(null)}>
+      <Modal visible={confirming !== null} transparent animationType="fade"
+        supportedOrientations={['portrait', 'landscape']} onRequestClose={() => setConfirming(null)}>
         <View style={styles.overlay}>
           <View style={styles.dialog}>
             <Text style={styles.dialogTitle}>
@@ -292,14 +341,32 @@ const styles = StyleSheet.create({
   messageText: { fontSize: theme.fontSize.md, color: theme.colors.gray[800], textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.spacing.sm },
   iconBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  headerText: { flex: 1, textAlign: 'center', color: theme.colors.white, fontSize: theme.fontSize.sm },
+  headerInfo: { flex: 1, paddingHorizontal: theme.spacing.sm },
+  headerSet: { textAlign: 'center', color: theme.colors.white, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold },
+  headerText: { textAlign: 'center', color: theme.colors.white, fontSize: theme.fontSize.sm },
+  swapBtn: {
+    minHeight: 44,
+    marginVertical: theme.spacing.xs,
+    marginLeft: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    borderRadius: theme.borderRadius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.6)',
+  },
+  swapText: { color: theme.colors.white, fontSize: theme.fontSize.sm, fontWeight: theme.fontWeight.semibold },
+  board: { flex: 1 },
+  boardLandscape: { flexDirection: 'row' },
   half: { flex: 1 },
+  tapLeft: { paddingLeft: 96, paddingRight: theme.spacing.sm },
+  tapRight: { paddingRight: 96, paddingLeft: theme.spacing.sm },
   tapArea: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: theme.spacing.lg },
   teamName: { color: theme.colors.white, fontSize: theme.fontSize.xl, fontWeight: theme.fontWeight.bold },
   points: { color: theme.colors.white, fontWeight: theme.fontWeight.bold, fontVariant: ['tabular-nums'] },
   minusBtn: {
     position: 'absolute',
-    left: theme.spacing.md,
     bottom: theme.spacing.md,
     width: 64,
     height: 64,
@@ -309,17 +376,16 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.6)',
   },
+  setsWonPortrait: { right: theme.spacing.md, bottom: theme.spacing.lg },
   setsWon: {
     position: 'absolute',
-    right: theme.spacing.md,
-    bottom: theme.spacing.lg,
     color: theme.colors.white,
     fontSize: theme.fontSize.xl,
     fontWeight: theme.fontWeight.bold,
   },
   middle: { alignItems: 'center', justifyContent: 'center', gap: theme.spacing.xs, minHeight: 92, padding: theme.spacing.sm },
   middleText: { color: theme.colors.white, fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.semibold },
-  offline: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs },
+  offline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: theme.spacing.xs },
   offlineText: { color: '#fde68a', fontSize: theme.fontSize.sm },
   primaryBtn: {
     minHeight: 48,
@@ -337,6 +403,9 @@ const styles = StyleSheet.create({
   linkDisabled: { opacity: 0.4 },
   overlay: { flex: 1, justifyContent: 'center', padding: theme.spacing.lg, backgroundColor: 'rgba(0,0,0,0.7)' },
   dialog: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     padding: theme.spacing.lg,
     gap: theme.spacing.md,
     borderRadius: theme.borderRadius.lg,
