@@ -22,6 +22,8 @@ import { commonStyles } from '@/styles/commonStyles';
 const COLORS = ['#1e3a8a', '#9a3412'] as const;
 const SYNC_DELAY = 800;
 const RETRY_DELAY = 8000;
+/** Hauteur prise en bas du carré par le bouton « − » */
+const MINUS_SPACE = 72;
 
 /** Refus de la base (match déjà terminé, droits…) : inutile de réessayer. */
 const isRefusal = (error: any) => error?.code === 'P0001';
@@ -30,6 +32,7 @@ export default function RefereeScreen({ route, navigation }: any) {
   const { matchId } = route.params;
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
+  const [box, setBox] = useState({ width: 0, height: 0 });
 
   const [match, setMatch] = useState<MatchWithTeams | null>(null);
   const [sets, setSets] = useState<SetScore[]>(EMPTY_SCORE);
@@ -191,21 +194,24 @@ export default function RefereeScreen({ route, navigation }: any) {
   const endsMatch = wouldEndMatch(sets, rules);
   const tied = current[0] === current[1];
   const canReopen = reopenPreviousSet(sets) !== sets;
-  // À l'horizontal : la moitié de la largeur, moins la colonne du « − »
-  const digitSize = landscape
-    ? Math.min((width / 2 - 104) * 0.78, (height - 104) * 0.88)
-    : Math.min(width * 0.6, height * 0.25);
+  // Le plus grand possible au centre du carré, sans toucher le nom ni le « − »
+  const digitSize = Math.max(0, Math.min(box.width * 0.74, (box.height / 2 - MINUS_SPACE) / 0.37));
 
   const goNext = () => (endsMatch ? setConfirming('match') : update(startNextSet(sets)));
   const winner = names[evaluateMatch(sets, rules.bestOf, rules.format).winner === 'team_b' ? 1 : 0];
 
   const half = (side: 0 | 1, position: 0 | 1) => {
-    // À l'horizontal, le « − » et les sets se placent du côté extérieur
-    const outer = landscape && position === 1 ? 'right' : 'left';
+    // À l'horizontal, le « − » se place du côté extérieur
+    const [outer, inner] = landscape && position === 1 ? ['right', 'left'] : ['left', 'right'];
     return (
-      <View key={side} style={[styles.half, { backgroundColor: COLORS[side] }]}>
+      <View
+        key={side}
+        style={[styles.half, { backgroundColor: COLORS[side] }]}
+        onLayout={position === 0 ? ({ nativeEvent: { layout } }) =>
+          setBox({ width: layout.width, height: layout.height }) : undefined}
+      >
         <TouchableOpacity
-          style={[styles.tapArea, landscape && (outer === 'left' ? styles.tapLeft : styles.tapRight)]}
+          style={styles.tapArea}
           activeOpacity={0.8}
           onPress={() => update(changePoint(latest.current, side, 1, rules))}
           accessibilityRole="button"
@@ -213,14 +219,14 @@ export default function RefereeScreen({ route, navigation }: any) {
         >
           <Text style={styles.teamName} numberOfLines={1}>{names[side]}</Text>
           <Text
-            style={[styles.points, { fontSize: digitSize, lineHeight: digitSize * 1.05 }]}
+            style={[styles.points, { fontSize: digitSize, lineHeight: digitSize * 1.2 }]}
             allowFontScaling={false}
           >
             {current[side]}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.minusBtn, { [outer]: theme.spacing.md }]}
+          style={[styles.minusBtn, { [outer]: 12 }]}
           onPress={() => update(changePoint(latest.current, side, -1, rules))}
           accessibilityRole="button"
           accessibilityLabel={`Retirer un point à ${names[side]}`}
@@ -228,7 +234,7 @@ export default function RefereeScreen({ route, navigation }: any) {
           <Minus size={32} color={theme.colors.white} />
         </TouchableOpacity>
         {rules.bestOf === 3 && (
-          <Text style={[styles.setsWon, landscape ? { top: theme.spacing.md, [outer]: theme.spacing.md } : styles.setsWonPortrait]}>
+          <Text style={[styles.setsWon, { [inner]: theme.spacing.md }]}>
             {setsWon[side]} set{setsWon[side] > 1 ? 's' : ''}
           </Text>
         )}
@@ -360,25 +366,25 @@ const styles = StyleSheet.create({
   board: { flex: 1 },
   boardLandscape: { flexDirection: 'row' },
   half: { flex: 1 },
-  tapLeft: { paddingLeft: 96, paddingRight: theme.spacing.sm },
-  tapRight: { paddingRight: 96, paddingLeft: theme.spacing.sm },
-  tapArea: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: theme.spacing.lg },
-  teamName: { color: theme.colors.white, fontSize: theme.fontSize.xl, fontWeight: theme.fontWeight.bold },
-  points: { color: theme.colors.white, fontWeight: theme.fontWeight.bold, fontVariant: ['tabular-nums'] },
+  tapArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  teamName: {
+    position: 'absolute', top: 12, left: theme.spacing.md, right: theme.spacing.md, textAlign: 'center', color: theme.colors.white, fontSize: theme.fontSize.xl, fontWeight: theme.fontWeight.bold,
+  },
+  points: { textAlign: 'center', color: theme.colors.white, fontWeight: theme.fontWeight.bold, fontVariant: ['tabular-nums'] },
   minusBtn: {
     position: 'absolute',
-    bottom: theme.spacing.md,
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    bottom: 12,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.6)',
   },
-  setsWonPortrait: { right: theme.spacing.md, bottom: theme.spacing.lg },
   setsWon: {
     position: 'absolute',
+    bottom: theme.spacing.md,
     color: theme.colors.white,
     fontSize: theme.fontSize.xl,
     fontWeight: theme.fontWeight.bold,
