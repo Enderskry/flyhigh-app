@@ -21,7 +21,9 @@ import {
     Play,
 } from 'lucide-react-native';
 import { supabase } from '@/services/supabase';
-import { Tournament } from '@/types';
+import { teamSearchService } from '@/services/teamSearch';
+import SoloPlayersPanel from '@/components/team/SoloPlayersPanel';
+import { PlayerSearch, Tournament } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { RefreshControl } from 'react-native';
@@ -31,6 +33,7 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
 
     const [tournament, setTournament] = useState<Tournament | null>(null);
     const [registrations, setRegistrations] = useState<any[]>([]);
+    const [soloPlayers, setSoloPlayers] = useState<PlayerSearch[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -66,6 +69,7 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
 
             if (registrationsError) throw registrationsError;
             setRegistrations(registrationsData || []);
+            setSoloPlayers(await teamSearchService.getPlayers(tournamentId));
         } catch (error) {
             console.error('Erreur chargement détails:', error);
             Alert.alert('Erreur', 'Impossible de charger le tournoi');
@@ -180,6 +184,16 @@ export default function ClubTournamentDetailScreen({ route, navigation }: any) {
                         </View>
                     </View>
                 </View>
+
+                {soloPlayers.length > 0 && ['open', 'full'].includes(tournament.status) && (
+                    <SoloPlayersPanel
+                        tournamentId={tournamentId}
+                        format={tournament.format}
+                        players={soloPlayers}
+                        isFull={tournament.current_teams >= tournament.max_teams}
+                        onChange={loadTournamentDetails}
+                    />
+                )}
 
                 {/* Équipes inscrites */}
                 <View style={styles.section}>

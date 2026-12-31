@@ -245,6 +245,47 @@ export interface PoolWithDetails extends Pool {
   standings: Standing[];
 }
 
+// ─── Recherche d'équipe ─────────────────────────────────────────────────────
+export type PlayerPosition = 'any' | 'setter' | 'hitter' | 'middle' | 'libero';
+
+/** Joueur seul qui cherche une équipe pour un tournoi */
+export interface PlayerSearch {
+  id: string;
+  tournament_id: string;
+  user_id: string;
+  player_name: string;
+  level: TeamLevel | null;
+  position: PlayerPosition | null;
+  message: string | null;
+  created_at: string;
+}
+
+/** Équipe inscrite à qui il manque des joueurs */
+export interface TeamOpening {
+  id: string;
+  tournament_id: string;
+  team_id: string;
+  spots: number;
+  level: TeamLevel | null;
+  message: string | null;
+  created_at: string;
+  teams?: Pick<Team, 'team_name' | 'team_level'>;
+}
+
+/** « request » : le joueur demande. « invite » : le capitaine invite. */
+export interface JoinRequest {
+  id: string;
+  tournament_id: string;
+  team_id: string;
+  user_id: string;
+  kind: 'request' | 'invite';
+  player_name: string;
+  level: TeamLevel | null;
+  position: PlayerPosition | null;
+  created_at: string;
+  teams?: Pick<Team, 'team_name'>;
+}
+
 // Basé sur la table `notifications`
 export type NotificationType =
   | 'tournament_reminder'
@@ -254,7 +295,8 @@ export type NotificationType =
   | 'payment_confirmed'
   | 'team_invite'
   | 'schedule'
-  | 'next_match';
+  | 'next_match'
+  | 'team_search';
 
 export interface Notification {
   id: string;

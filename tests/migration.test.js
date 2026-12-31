@@ -21,6 +21,9 @@ const REFEREE = fs.readFileSync(
 const ONE_REFEREE = fs.readFileSync(
   path.join(__dirname, '../supabase/migrations/20261231000005_un_seul_arbitre.sql'), 'utf8');
 
+const TEAM_SEARCH = fs.readFileSync(
+  path.join(__dirname, '../supabase/migrations/20270101000001_recherche_equipe.sql'), 'utf8');
+
 const uuid = (kind, n) => `${kind}0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const T = uuid('a', 1);
 const CLUB_USER = uuid('c', 1);
@@ -37,13 +40,13 @@ const SCHEMA = `
 reset role; drop schema public cascade; create schema public;
 grant usage on schema public to anon, authenticated;
 create table clubs (id uuid primary key, user_id uuid);
-create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open');
-create table teams (id uuid primary key, team_name text, captain_id uuid);
-create table team_members (team_id uuid references teams, user_id uuid, is_active boolean default true);
-create table profiles (id uuid, email text, first_name text, last_name text);
+create table tournaments (id uuid primary key, club_id uuid references clubs, status text, title text default 'Open', tournament_date date default current_date + 30);
+create table teams (id uuid primary key default gen_random_uuid(), team_name text, captain_id uuid, team_level text);
+create table team_members (team_id uuid references teams, user_id uuid, is_active boolean default true, role text default 'player', unique (team_id, user_id));
+create table profiles (id uuid primary key, email text, first_name text, last_name text, skill_level text);
 create table notifications (id uuid primary key default gen_random_uuid(), user_id uuid not null, notification_type text not null,
   title text not null, message text not null, is_read boolean default false, metadata jsonb default '{}', created_at timestamptz default now());
-create table registrations (tournament_id uuid references tournaments, team_id uuid references teams, final_rank int);
+create table registrations (tournament_id uuid references tournaments, team_id uuid references teams, final_rank int, payment_status text, is_confirmed boolean default true);
 create table pools (id uuid primary key default gen_random_uuid(), tournament_id uuid references tournaments, phase int);
 create table matches (
   id uuid primary key default gen_random_uuid(), tournament_id uuid not null references tournaments,
@@ -89,6 +92,8 @@ async function setup(teamCount, bestOf = 1) {
   await db.exec(REFEREE);
   await db.exec(ONE_REFEREE);
   await db.exec(ONE_REFEREE);
+  await db.exec(TEAM_SEARCH);
+  await db.exec(TEAM_SEARCH);
   await db.query('insert into clubs values ($1, $2)', [uuid('b', 1), CLUB_USER]);
   await db.query(`insert into tournaments (id, club_id, status) values ($1, $2, 'full')`, [T, uuid('b', 1)]);
   const teams = Array.from({ length: teamCount }, (_, i) => uuid('e', i + 1));
@@ -413,4 +418,131 @@ test('arbitrage : le premier qui commence bloque ses coéquipiers', async () => 
   await ctx.as(CLUB_USER);
   await plan(ctx.teams[6]);
   assert.equal((await state()).by, null, 'une autre équipe arbitre');
+});
+
+// Joueurs Léa, Tom, Zoé, Max ; Ana et Bob capitaines des deux premières équipes
+async function setupSearch() {
+  const ctx = await setup(3);
+  const [lea, tom, zoe, max, ana, bob] = [1, 2, 3, 4, 5, 6].map((n) => uuid('d', n));
+  await ctx.db.exec('reset role');
+  for (const [id, name] of [[lea, 'Léa'], [tom, 'Tom'], [zoe, 'Zoé'], [max, 'Max'], [ana, 'Ana'], [bob, 'Bob'], [CLUB_USER, 'Club']]) {
+    await ctx.db.query('insert into profiles (id, first_name, email, skill_level) values ($1, $2, $3, $4)', [id, name, `${name}@x.fr`, 'expert']);
+  }
+  await ctx.db.query(`update teams set captain_id = $2, team_name = 'Smash' where id = $1`, [ctx.teams[0], ana]);
+  await ctx.db.query(`update teams set captain_id = $2, team_name = 'Block' where id = $1`, [ctx.teams[1], bob]);
+  const q = async (sql, args = []) => (await ctx.db.query(sql, args)).rows;
+  const by = async (user, sql, args) => { await ctx.as(user); return q(sql, args); };
+  const admin = async (sql, args) => { await ctx.db.exec('reset role'); return q(sql, args); };
+  return {
+    ...ctx, lea, tom, zoe, max, ana, bob, by, admin,
+    search: (user) => by(user, `select look_for_team($1, 'intermediate', 'setter', ' Dispo ')`, [T]),
+    open: (user, team, spots) => by(user, 'select look_for_players($1, $2, $3, null, null)', [T, team, spots]),
+    ask: async (user, team) => by(user, 'select ask_to_join(id) from team_openings where team_id = $1', [team]),
+    answer: async (user, player, accept) => {
+      const [j] = await admin('select id from join_requests where user_id = $1 limit 1', [player]);
+      return by(user, 'select answer_join_request($1, $2)', [j?.id, accept]);
+    },
+    news: async (user) => (await admin('select title from notifications where user_id = $1 order by created_at', [user])).map((n) => n.title),
+  };
+}
+
+test('recherche : un joueur demande, le capitaine accepte, tout se met à jour', async () => {
+  const c = await setupSearch();
+  await c.search(c.lea);
+  await c.search(c.lea); // modifier ne crée pas de doublon
+  assert.deepEqual(await c.by(c.tom, 'select player_name, position, message from player_searches'),
+    [{ player_name: 'Léa', position: 'setter', message: 'Dispo' }]);
+
+  await assert.rejects(c.open(c.lea, c.teams[0], 1), /Seul le capitaine/);
+  await c.open(c.ana, c.teams[0], 1);
+  await c.open(c.bob, c.teams[1], 2);
+  assert.deepEqual(await c.news(c.lea), ['Block cherche du monde'], 'une seule notification non lue par sujet');
+
+  await c.ask(c.lea, c.teams[0]);
+  await c.ask(c.lea, c.teams[0]);
+  await c.ask(c.lea, c.teams[1]);
+  await c.ask(c.tom, c.teams[0]);
+  assert.deepEqual(await c.news(c.ana), ['Léa veut rejoindre Smash', 'Tom veut rejoindre Smash']);
+  assert.equal((await c.by(c.zoe, 'select * from join_requests')).length, 0, 'demandes invisibles pour les autres');
+  await assert.rejects(c.answer(c.lea, c.lea, true), /n'existe plus/);
+
+  await c.answer(c.ana, c.lea, true);
+  assert.deepEqual(await c.admin('select user_id from team_members where team_id = $1', [c.teams[0]]), [{ user_id: c.lea }]);
+  assert.equal((await c.admin('select * from player_searches')).length, 0);
+  assert.equal((await c.admin('select * from join_requests')).length, 0, 'les autres demandes tombent');
+  assert.deepEqual(await c.admin('select spots from team_openings'), [{ spots: 2 }]);
+  assert.ok((await c.news(c.lea)).includes('Tu joues avec Smash !'));
+  assert.ok((await c.news(c.tom)).includes('Smash est maintenant au complet'));
+  await assert.rejects(c.search(c.lea), /déjà une équipe/);
+  await assert.rejects(c.ask(c.lea, c.teams[1]), /déjà une équipe/);
+});
+
+test('recherche : invitation, refus, départ et places restantes', async () => {
+  const c = await setupSearch();
+  await c.search(c.lea);
+  const invite = (user) => c.by(user, 'select invite_player(id) from player_searches where user_id = $1', [c.lea]);
+  await assert.rejects(invite(c.ana), /combien de joueurs/);
+  await c.open(c.ana, c.teams[0], 2);
+  await c.open(c.bob, c.teams[1], 1);
+  await invite(c.ana);
+  await assert.rejects(c.answer(c.ana, c.lea, true), /n'existe plus/, 'le capitaine ne répond pas à la place du joueur');
+  await c.answer(c.lea, c.lea, false);
+  assert.ok((await c.news(c.ana)).includes('Léa a décliné ton invitation'));
+
+  await invite(c.ana);
+  await c.answer(c.lea, c.lea, true);
+  assert.deepEqual(await c.admin('select spots from team_openings where team_id = $1', [c.teams[0]]), [{ spots: 1 }]);
+
+  await assert.rejects(c.by(c.ana, 'select leave_team($1)', [c.teams[0]]), /capitaine ne peut pas/);
+  await assert.rejects(c.by(c.tom, 'select leave_team($1)', [c.teams[0]]), /ne fais pas partie/);
+  await c.by(c.lea, 'select leave_team($1)', [c.teams[0]]);
+  assert.ok((await c.news(c.ana)).includes('Léa a quitté Smash'));
+  await c.search(c.lea); // peut chercher à nouveau
+
+  await c.admin('delete from registrations where team_id = $1', [c.teams[0]]);
+  assert.equal((await c.admin('select * from team_openings where team_id = $1', [c.teams[0]])).length, 0);
+});
+
+test('recherche : aucune écriture directe, et chacun ne retire que ce qui est à lui', async () => {
+  const c = await setupSearch();
+  await c.search(c.lea);
+  await c.open(c.ana, c.teams[0], 1);
+  await c.ask(c.lea, c.teams[0]);
+  await assert.rejects(c.by(c.tom, `insert into player_searches (tournament_id, user_id, player_name) values ($1, $2, 'Faux')`, [T, c.tom]), /permission denied/);
+  await assert.rejects(c.by(c.tom, `update player_searches set message = 'x'`), /permission denied/);
+  await assert.rejects(c.by(c.tom, 'select add_player($1, $2, $3)', [T, c.teams[0], c.tom]), /permission denied/);
+  await assert.rejects(c.by(c.tom, `select notify_search($1, 'a', 'b', 'c', $2)`, [c.lea, T]), /permission denied/);
+  await c.by(c.tom, 'delete from player_searches');
+  await c.by(c.tom, 'delete from team_openings');
+  await c.by(c.ana, 'delete from join_requests'); // le capitaine doit répondre, pas effacer en silence
+  const counts = async () => (await c.admin(`select (select count(*)::int from player_searches) p,
+    (select count(*)::int from team_openings) o, (select count(*)::int from join_requests) j`))[0];
+  assert.deepEqual(await counts(), { p: 1, o: 1, j: 1 });
+  await c.by(c.lea, 'delete from join_requests');
+  await c.by(CLUB_USER, 'delete from player_searches'); // le club modère son tournoi
+  await c.by(c.ana, 'delete from team_openings');
+  assert.deepEqual(await counts(), { p: 0, o: 0, j: 0 });
+
+  await c.admin(`update tournaments set tournament_date = current_date - 1`);
+  await assert.rejects(c.search(c.lea), /fermée/);
+});
+
+test('recherche : le club forme une équipe avec des joueurs seuls', async () => {
+  const c = await setupSearch();
+  for (const player of [c.lea, c.tom, c.zoe]) await c.search(player);
+  const ids = (await c.admin(`select id from player_searches where user_id = any($1) order by user_id desc`, [[c.lea, c.tom]])).map((x) => x.id);
+  const group = (user, list, name = 'Les Solos') => c.by(user, 'select group_players($1, $2, $3) id', [T, name, list]);
+  await assert.rejects(group(c.lea, ids), /Seul le club/);
+  await assert.rejects(group(CLUB_USER, [ids[0]]), /au moins 2/);
+  await assert.rejects(group(CLUB_USER, [ids[0], ids[0]]), /au moins 2/);
+  await assert.rejects(group(CLUB_USER, [ids[0], uuid('f', 9)]), /actualise/);
+  await assert.rejects(group(CLUB_USER, ids, ' a '), /3 caractères/);
+
+  const [{ id }] = await group(CLUB_USER, ids);
+  assert.deepEqual(await c.admin('select captain_id from teams where id = $1', [id]), [{ captain_id: c.tom }], 'le premier choisi est capitaine');
+  assert.deepEqual(await c.admin('select user_id, role from team_members where team_id = $1 order by user_id', [id]),
+    [{ user_id: c.lea, role: 'player' }, { user_id: c.tom, role: 'captain' }]);
+  assert.equal((await c.admin('select * from registrations where team_id = $1', [id])).length, 1);
+  assert.deepEqual(await c.admin('select player_name from player_searches'), [{ player_name: 'Zoé' }]);
+  assert.ok((await c.news(c.lea)).includes('Le club t\'a trouvé une équipe : Les Solos'));
 });

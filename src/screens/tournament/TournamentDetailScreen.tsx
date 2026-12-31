@@ -1,5 +1,5 @@
 // src/screens/tournament/TournamentDetailScreen.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Alert,
   Share,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
@@ -23,10 +24,15 @@ import {
   Mail,
   List,
   Share2,
+  UserPlus,
+  ChevronRight,
 } from 'lucide-react-native';
 import { Tournament } from '@/types/index';
+import { format } from 'date-fns';
+import { isSearchOpen, teamSearchService } from '@/services/teamSearch';
 import { tournamentsService } from '@/services/tournaments';
 import { matchesService } from '@/services/matches';
+import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/services/supabase';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -35,12 +41,14 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   const { tournamentId } = route.params;
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [loading, setLoading] = useState(true);
+  const userId = useAuthStore((state) => state.user?.id);
   const [userTeamId, setUserTeamId] = useState<string | null>(null);
   const [poolAssignments, setPoolAssignments] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    loadTournament();
-  }, []);
+  const [searching, setSearching] = useState({ players: 0, teams: 0 });
+
+  // Rechargé au retour : l'équipe a pu changer depuis la recherche d'équipe
+  useFocusEffect(useCallback(() => { loadTournament(); }, []));
 
   const loadTournament = async () => {
     try {
@@ -50,6 +58,10 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
       ]);
       setTournament(data);
       setPoolAssignments(assignments);
+      // Sans gravité si ces compteurs manquent
+      Promise.all([teamSearchService.getPlayers(tournamentId), teamSearchService.getOpenings(tournamentId)])
+        .then(([players, openings]) => setSearching({ players: players.length, teams: openings.length }))
+        .catch((error) => console.error('Erreur recherche d\'équipe :', error));
 
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
@@ -73,7 +85,9 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
             .limit(1)
             .maybeSingle();
 
-          if (myReg) setUserTeamId(myReg.team_id);
+          setUserTeamId(myReg?.team_id ?? null);
+        } else {
+          setUserTeamId(null);
         }
       }
     } catch (error) {
@@ -178,6 +192,12 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
   const deadlinePassed = tournament.registration_deadline
     ? new Date(tournament.registration_deadline) < new Date()
     : false;
+  const myRegistration = tournament.registrations?.find((r) => r.team_id === userTeamId);
+  const isCaptain = !!myRegistration && myRegistration.teams?.captain_id === userId;
+  const searchCounts = [
+    searching.players > 0 && `${searching.players} joueur${searching.players > 1 ? 's' : ''} sans équipe`,
+    searching.teams > 0 && `${searching.teams} équipe${searching.teams > 1 ? 's' : ''} incomplète${searching.teams > 1 ? 's' : ''}`,
+  ].filter(Boolean).join(' · ');
   const canRegister = !isFull && !deadlinePassed;
 
   return (
@@ -236,6 +256,26 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
               <Text style={styles.myPoolBold}>Poule {poolAssignments[userTeamId]}</Text>
             </Text>
           </View>
+        )}
+
+        {/* Recherche d'équipe */}
+        {isSearchOpen(tournament, format(new Date(), 'yyyy-MM-dd')) && (
+          <TouchableOpacity
+            style={styles.searchCard}
+            onPress={() => navigation.navigate('TeamSearch', { tournamentId: tournament.id })}
+            accessibilityRole="button"
+          >
+            <UserPlus size={24} color={theme.colors.primaryDark} />
+            <View style={styles.searchInfo}>
+              <Text style={styles.searchTitle}>
+                {isCaptain ? 'Il te manque des joueurs ?' : userTeamId ? 'Mon équipe' : 'Tu n\'as pas d\'équipe ?'}
+              </Text>
+              <Text style={styles.searchText}>
+                {searchCounts || (isCaptain ? 'Annonce tes places libres' : userTeamId ? 'Voir ou quitter mon équipe' : 'Trouves-en une pour ce tournoi')}
+              </Text>
+            </View>
+            <ChevronRight size={20} color={theme.colors.gray[500]} />
+          </TouchableOpacity>
         )}
 
         {/* Infos principales */}
@@ -507,6 +547,23 @@ const styles = StyleSheet.create({
   tagFullText: {
     color: theme.colors.error,
   },
+
+  // Recherche d'équipe
+  searchCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    marginHorizontal: theme.spacing.lg,
+    marginBottom: theme.spacing.lg,
+    padding: theme.spacing.md,
+    borderRadius: theme.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.primary,
+    backgroundColor: theme.colors.primary + '10',
+  },
+  searchInfo: { flex: 1 },
+  searchTitle: { fontSize: theme.fontSize.md, fontWeight: theme.fontWeight.bold, color: theme.colors.gray[900] },
+  searchText: { fontSize: theme.fontSize.sm, color: theme.colors.gray[700] },
 
   // Sections
   section: {
