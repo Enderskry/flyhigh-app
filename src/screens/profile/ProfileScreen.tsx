@@ -10,9 +10,10 @@ import { LogOut, Edit2, ChevronRight, Trophy } from 'lucide-react-native';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { authService } from '@/services/auth';
+import LoadError from '@/components/ui/LoadError';
 import { unregisterPush } from '@/services/push';
 import { profileService } from '@/services/profileService';
-import { supabase } from '@/services/supabase';
+import { getCurrentUser, supabase } from '@/services/supabase';
 import { LevelEmblem } from '@/components/team/LevelBadge';
 import { FORMATS, levelLabel, playerLevel } from '@/utils/levels';
 import { theme } from '@/styles/theme';
@@ -40,10 +41,10 @@ export default function ProfileScreen({ navigation }: any) {
   const [history, setHistory] = useState<TournamentHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Au retour sur la page, l'ancien contenu reste affiché pendant la mise à jour
   const loadAll = async () => {
-    setLoading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await getCurrentUser();
       if (!user) return;
 
       const profileData = await authService.getProfile(user.id);
@@ -79,6 +80,14 @@ export default function ProfileScreen({ navigation }: any) {
     return (
       <SafeAreaView style={[commonStyles.container, commonStyles.center]}>
         <ActivityIndicator size="large" color={theme.colors.primary} />
+      </SafeAreaView>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <SafeAreaView style={commonStyles.container}>
+        <LoadError onRetry={() => { setLoading(true); loadAll(); }} />
       </SafeAreaView>
     );
   }

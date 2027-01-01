@@ -101,6 +101,9 @@ async function rest(db, req, url, body) {
   return (await db.query(`select x.*${embeds} from ${name} x${condition}${order && ` order by ${order}`}`, params)).rows;
 }
 
+// Requêtes dont la première réponse se perd, comme quand un téléphone change de réseau
+const lost = new Set(['/rest/v1/tournaments', '/rest/v1/team_members']);
+
 async function main() {
   const db = await createDatabase();
   let queue = Promise.resolve(); // une requête à la fois : la base n'a qu'une connexion
@@ -114,6 +117,7 @@ async function main() {
     req.on('end', () => {
       queue = queue.then(async () => {
         const url = new URL(req.url, 'http://localhost');
+        if (req.method === 'GET' && lost.delete(url.pathname)) return console.log('PERDUE', url.pathname);
         if (url.pathname === '/auth/v1/token') return reply(200, session());
         if (url.pathname.startsWith('/auth/')) return reply(200, user);
         if (!url.pathname.startsWith('/rest/v1/')) return reply(404, {});

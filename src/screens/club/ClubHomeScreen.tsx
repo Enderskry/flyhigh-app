@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Calendar, MapPin, Users, DollarSign } from 'lucide-react-native';
-import { supabase } from '@/services/supabase';
+import { getCurrentUser, supabase } from '@/services/supabase';
 import NotificationBell from '@/components/ui/NotificationBell';
+import LoadError from '@/components/ui/LoadError';
 import { Tournament } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -23,6 +24,7 @@ export default function ClubHomeScreen({ navigation }: any) {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -32,8 +34,7 @@ export default function ClubHomeScreen({ navigation }: any) {
 
   const loadTournaments = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      console.log('👤 User ID:', user?.id);
+      const user = await getCurrentUser();
       if (!user) return;
 
       // Récupérer le club de l'utilisateur
@@ -43,9 +44,7 @@ export default function ClubHomeScreen({ navigation }: any) {
         .eq('user_id', user.id)
         .single();
 
-      console.log('🏢 Club trouvé:', club);
-      console.log('❌ Erreur club:', clubError);
-      if (!club) return;
+      if (clubError) throw clubError;
 
       // Récupérer les tournois du club
       const { data, error } = await supabase
@@ -54,17 +53,21 @@ export default function ClubHomeScreen({ navigation }: any) {
         .eq('club_id', club.id)
         .order('tournament_date', { ascending: true });
 
-      console.log('🏐 Tournois récupérés:', data);
-      console.log('❌ Erreur tournois:', error);
-
       if (error) throw error;
       setTournaments(data || []);
+      setFailed(false);
     } catch (error) {
       console.error('Erreur chargement tournois:', error);
+      setFailed(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
+  };
+
+  const retry = () => {
+    setLoading(true);
+    loadTournaments();
   };
 
   const onRefresh = () => {
@@ -188,7 +191,7 @@ export default function ClubHomeScreen({ navigation }: any) {
             </View>
           </TouchableOpacity>
         )}
-        ListEmptyComponent={
+        ListEmptyComponent={failed ? <LoadError onRetry={retry} /> : (
           <View style={[commonStyles.center, { paddingTop: theme.spacing.xxl }]}>
             <Text style={styles.emptyEmoji}>🏐</Text>
             <Text style={styles.emptyText}>Aucun tournoi créé</Text>
@@ -196,7 +199,7 @@ export default function ClubHomeScreen({ navigation }: any) {
               Créez votre premier tournoi avec le bouton +
             </Text>
           </View>
-        }
+        )}
       />
     </SafeAreaView>
   );

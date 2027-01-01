@@ -23,6 +23,13 @@ appId: com.enderskry.flyhigh
     optional: true
 - takeScreenshot: captures/1-accueil
 
+# Le faux serveur perd des réponses : les pages doivent quand même finir par s'afficher
+- tapOn: "Profil"
+- extendedWaitUntil:
+    visible: "Modifier le profil"
+    timeout: 30000
+- takeScreenshot: captures/1-profil
+
 - openLink: "flyhigh://tournament/a0000000-0000-4000-8000-000000000001"
 - extendedWaitUntil:
     visible: "Voir mes matchs"

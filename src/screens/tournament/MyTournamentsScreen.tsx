@@ -16,17 +16,19 @@ import { fr } from 'date-fns/locale';
 import { TOURNAMENT_TYPES } from '@/utils/constants';
 import { TournamentType } from '@/types';
 import NotificationBell from '@/components/ui/NotificationBell';
+import LoadError from '@/components/ui/LoadError';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 
 import { registrationsService } from '@/services/tournaments';
 import { useFocusEffect } from '@react-navigation/native';
-import { supabase } from '@/services/supabase';
+import { getCurrentUser, supabase } from '@/services/supabase';
 
 export default function MyTournamentsScreen({ navigation }: any) {
   const [registrations, setRegistrations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -38,7 +40,7 @@ export default function MyTournamentsScreen({ navigation }: any) {
     let userId: string | null = null;
 
     const setup = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await getCurrentUser();
       userId = user?.id ?? null;
       await loadRegistrations();
 
@@ -80,8 +82,10 @@ export default function MyTournamentsScreen({ navigation }: any) {
     try {
       const data = await registrationsService.getMyRegistrations();
       setRegistrations(data);
+      setFailed(false);
     } catch (error) {
       console.error('Erreur chargement inscriptions:', error);
+      setFailed(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -175,7 +179,12 @@ export default function MyTournamentsScreen({ navigation }: any) {
     );
   };
 
-  const renderEmptyState = () => (
+  const retry = () => {
+    setLoading(true);
+    loadRegistrations();
+  };
+
+  const renderEmptyState = () => failed ? <LoadError onRetry={retry} /> : (
     <View style={styles.emptyState}>
       <Text style={styles.emptyEmoji}>🏐</Text>
       <Text style={styles.emptyTitle}>Aucune inscription</Text>

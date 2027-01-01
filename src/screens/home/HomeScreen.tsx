@@ -15,13 +15,14 @@ import { Search, Filter } from 'lucide-react-native';
 import { useTournamentsStore } from '@/stores/tournamentsStore';
 import TournamentCard from '@/components/tournament/TournamentCard';
 import NotificationBell from '@/components/ui/NotificationBell';
+import LoadError from '@/components/ui/LoadError';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
 import { TournamentGender, TournamentType } from '@/types/index';
 import { TOURNAMENT_GENDERS } from '@/utils/constants';
 
 export default function HomeScreen({ navigation }: any) {
-  const { tournaments, loading, fetchTournaments, searchTournaments, setFilters, filters } = useTournamentsStore();
+  const { tournaments, loading, failed, fetchTournaments, searchTournaments, setFilters, filters } = useTournamentsStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<TournamentType | 'Tous'>('Tous');
   const [showGenderFilter, setShowGenderFilter] = useState(false);
@@ -74,7 +75,7 @@ export default function HomeScreen({ navigation }: any) {
     </TouchableOpacity>
   );
 
-  const renderEmptyState = () => (
+  const renderEmptyState = () => failed ? <LoadError onRetry={() => fetchTournaments(filters)} /> : (
     <View style={styles.emptyState}>
       <Text style={styles.emptyEmoji}>🏐</Text>
       <Text style={styles.emptyTitle}>Aucun tournoi trouvé</Text>

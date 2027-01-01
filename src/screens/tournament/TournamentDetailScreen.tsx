@@ -33,7 +33,7 @@ import { isSearchOpen, teamSearchService } from '@/services/teamSearch';
 import { tournamentsService } from '@/services/tournaments';
 import { matchesService } from '@/services/matches';
 import { useAuthStore } from '@/stores/authStore';
-import { supabase } from '@/services/supabase';
+import { getCurrentUser, supabase } from '@/services/supabase';
 import LevelBadge from '@/components/team/LevelBadge';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -64,7 +64,7 @@ export default function TournamentDetailScreen({ route, navigation }: any) {
         .then(([players, openings]) => setSearching({ players: players.length, teams: openings.length }))
         .catch((error) => console.error('Erreur recherche d\'équipe :', error));
 
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await getCurrentUser();
       if (user) {
         const [{ data: captainTeams }, { data: memberRows }] = await Promise.all([
           supabase.from('teams').select('id').eq('captain_id', user.id),

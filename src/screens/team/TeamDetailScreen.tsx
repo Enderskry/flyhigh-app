@@ -23,7 +23,7 @@ import { format } from 'date-fns';
 import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 import Toast from 'react-native-toast-message';
-import { supabase } from '@/services/supabase';
+import { getCurrentUser, supabase } from '@/services/supabase';
 import { matchesService } from '@/services/matches';
 import { getMatchLabel } from '@/services/bracket';
 import { teamsService } from '@/services/teams';
@@ -126,7 +126,7 @@ if (matchesSub) supabase.removeChannel(matchesSub);
   const loadTeamDetails = async () => {
     try {
       // 1. Charger l'équipe + user courant + membres app
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await getCurrentUser();
       if (user) setCurrentUserId(user.id);
 
       const { data: teamData, error: teamError } = await supabase
