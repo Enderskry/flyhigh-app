@@ -1,11 +1,11 @@
 // src/services/teams.ts
-import { supabase } from './supabase';
+import { getCurrentUser, supabase } from './supabase';
 import { Team, TeamMember, CreateTeamData, UpdateTeamData } from '@/types';
 
 export const teamsService = {
   // Récupérer toutes les équipes du user
   async getMyTeams(): Promise<Team[]> {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     if (!user) throw new Error('Non authentifié');
 
     const { data, error } = await supabase
@@ -51,7 +51,7 @@ export const teamsService = {
   // Créer une équipe
   // Créer une équipe
   async createTeam(teamData: CreateTeamData): Promise<Team> {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     if (!user) throw new Error('Non authentifié');
 
     // 1. Créer l'équipe
@@ -97,7 +97,7 @@ export const teamsService = {
 
   // Mettre à jour une équipe
   async updateTeam(teamId: string, updates: UpdateTeamData): Promise<Team> {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     if (!user) throw new Error('Non authentifié');
 
     // Vérifier que l'user est le capitaine
@@ -124,7 +124,7 @@ export const teamsService = {
 
   // Supprimer une équipe
   async deleteTeam(teamId: string): Promise<void> {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     if (!user) throw new Error('Non authentifié');
 
     // Vérifier que l'user est le capitaine
@@ -190,7 +190,7 @@ export const teamsService = {
 
   // Retirer un membre
   async removeMember(teamId: string, memberId: string): Promise<void> {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     if (!user) throw new Error('Non authentifié');
 
     // Vérifier que l'user est le capitaine

@@ -7,7 +7,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Camera } from 'lucide-react-native';
 import Toast from 'react-native-toast-message';
-import { supabase } from '@/services/supabase';
+import { getCurrentUser, supabase } from '@/services/supabase';
 import { profileService } from '@/services/profileService';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -40,7 +40,7 @@ export default function EditProfileScreen({ navigation }: any) {
 
   const loadProfile = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await getCurrentUser();
       if (!user) return;
       setUserId(user.id);
 

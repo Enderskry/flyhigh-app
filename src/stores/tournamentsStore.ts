@@ -8,6 +8,7 @@ interface TournamentsState {
   selectedTournament: Tournament | null;
   filters: TournamentFilters;
   loading: boolean;
+  failed: boolean;
   
   // Actions
   fetchTournaments: (filters?: TournamentFilters) => Promise<void>;
@@ -22,14 +23,16 @@ export const useTournamentsStore = create<TournamentsState>((set, get) => ({
   selectedTournament: null,
   filters: {},
   loading: false,
+  failed: false,
 
   fetchTournaments: async (filters?: TournamentFilters) => {
     set({ loading: true });
     try {
       const data = await tournamentsService.getTournaments(filters);
-      set({ tournaments: data, filters: filters || {} });
+      set({ tournaments: data, filters: filters || {}, failed: false });
     } catch (error) {
       console.error('Erreur chargement tournois:', error);
+      set({ failed: true });
     } finally {
       set({ loading: false });
     }

@@ -38,6 +38,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/withConnectionCheck",
       [
         "expo-notifications",
         { "icon": "./assets/notification-icon.png", "color": "#3D3BDB" }

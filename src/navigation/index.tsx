@@ -82,6 +82,7 @@ function MainTabs() {
         name={SCREEN_NAMES.HOME}
         component={HomeScreen}
         options={{
+          tabBarAccessibilityLabel: 'Accueil',
           tabBarIcon: ({ color, size }) => <Home color={color} size={size} />,
         }}
       />
@@ -90,6 +91,7 @@ function MainTabs() {
         name={SCREEN_NAMES.MY_TOURNAMENTS}
         component={MyTournamentsScreen}
         options={{
+          tabBarAccessibilityLabel: 'Mes tournois',
           tabBarIcon: ({ color, size }) => <Trophy color={color} size={size} />,
         }}
       />
@@ -98,6 +100,7 @@ function MainTabs() {
         name={SCREEN_NAMES.JOIN_TEAM}
         component={JoinTeamScreen}
         options={{
+          tabBarAccessibilityLabel: 'Rejoindre une équipe',
           tabBarIcon: ({ color, size }) => <QrCode color={color} size={size} />,
         }}
       />
@@ -106,6 +109,7 @@ function MainTabs() {
         name={SCREEN_NAMES.PROFILE}
         component={ProfileScreen}
         options={{
+          tabBarAccessibilityLabel: 'Profil',
           tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
         }}
       />
@@ -229,6 +233,7 @@ function ClubTabs() {
         name="ClubHome"
         component={ClubHomeScreen}
         options={{
+          tabBarAccessibilityLabel: 'Mes tournois',
           tabBarIcon: ({ color, size }) => <Building color={color} size={size} />,
         }}
       />
@@ -237,6 +242,7 @@ function ClubTabs() {
         name="CreateTournament"
         component={CreateTournamentScreen}
         options={{
+          tabBarAccessibilityLabel: 'Créer un tournoi',
           tabBarIcon: ({ color, size }) => <PlusCircle color={color} size={size} />,
         }}
       />
@@ -245,6 +251,7 @@ function ClubTabs() {
         name="ClubProfile"
         component={ProfileScreen}
         options={{
+          tabBarAccessibilityLabel: 'Profil',
           tabBarIcon: ({ color, size }) => <User color={color} size={size} />,
         }}
       />

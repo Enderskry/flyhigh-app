@@ -1,5 +1,5 @@
 // src/services/tournaments.ts
-import { supabase } from './supabase';
+import { getCurrentUser, supabase } from './supabase';
 import { Tournament, TournamentFilters, Registration, CreateRegistrationData } from '@/types/index';
 
 export const tournamentsService = {
@@ -122,13 +122,15 @@ export const registrationsService = {
    * Récupérer mes inscriptions
    */
   async getMyRegistrations(): Promise<Registration[]> {
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     if (!user) throw new Error('Non authentifié');
 
-    const [{ data: captainTeams }, { data: memberRows }] = await Promise.all([
+    const [{ data: captainTeams, error: captainError }, { data: memberRows, error: memberError }] = await Promise.all([
       supabase.from('teams').select('id').eq('captain_id', user.id),
       supabase.from('team_members').select('team_id').eq('user_id', user.id).eq('is_active', true),
     ]);
+
+    if (captainError || memberError) throw captainError ?? memberError;
 
     const teamIds = [
       ...((captainTeams ?? []).map((t: any) => t.id)),

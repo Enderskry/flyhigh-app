@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Calendar, MapPin, Users, DollarSign } from 'lucide-react-native';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
-import { supabase } from '@/services/supabase';
+import { getCurrentUser, supabase } from '@/services/supabase';
 import { TournamentType, TournamentFormat, TournamentGender } from '@/types';
 import { theme } from '@/styles/theme';
 import { commonStyles } from '@/styles/commonStyles';
@@ -103,9 +103,7 @@ export default function CreateTournamentScreen({ navigation }: any) {
     setLoading(true);
     try {
       // 1. Récupérer le club de l'utilisateur
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const user = await getCurrentUser();
       if (!user) throw new Error('Non authentifié');
 
       const { data: club, error: clubError } = await supabase

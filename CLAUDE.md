@@ -44,7 +44,7 @@ Stores are the single source of truth. Screens call store actions rather than hi
 
 ### Backend (`src/services/`)
 
-All backend calls go through Supabase (`src/services/supabase.ts`). The client is initialized with `AsyncStorage` for session persistence and auto-refresh. Credentials come from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env`.
+All backend calls go through Supabase (`src/services/supabase.ts`). The client is initialized with `AsyncStorage` for session persistence and auto-refresh. Every request has a timeout (`fetchWithTimeout.ts`): one lost answer would otherwise freeze the whole app, since the client queues requests behind the session. Use `getCurrentUser()` rather than `auth.getUser()`. On Android, `plugins/withConnectionCheck.js` drops dead connections. Credentials come from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env`.
 
 Service files by domain:
 - `auth.ts` — sign up (creates profile + optional club row), sign in, profile fetch
