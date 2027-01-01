@@ -208,13 +208,17 @@ export const registrationsService = {
   /**
    * Annuler une inscription
    */
-  async cancelRegistration(registrationId: string): Promise<void> {
-    const { error } = await supabase
+  async cancelRegistration(tournamentId: string, teamId: string): Promise<void> {
+    const { data, error } = await supabase
       .from('registrations')
       .delete()
-      .eq('id', registrationId);
+      .eq('tournament_id', tournamentId)
+      .eq('team_id', teamId)
+      .select('id');
 
     if (error) throw error;
+    // Une suppression refusée par les droits ne renvoie pas d'erreur, juste aucune ligne
+    if (!data?.length) throw new Error('Désinscription impossible');
   },
 };
 

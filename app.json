@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#3D3BDB"
     },
     "ios": {
       "supportsTablet": true
@@ -21,7 +21,8 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#3D3BDB"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -39,7 +40,7 @@
     "plugins": [
       [
         "expo-notifications",
-        { "icon": "./assets/notification-icon.png", "color": "#667eea" }
+        { "icon": "./assets/notification-icon.png", "color": "#3D3BDB" }
       ]
     ],
     "extra": {

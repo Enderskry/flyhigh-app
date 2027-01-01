@@ -25,7 +25,7 @@ export async function registerPush(): Promise<void> {
   // Android n'affiche la demande d'autorisation qu'une fois le canal créé
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'Matchs et équipes',
+      name: 'Matchs, équipes et tournois',
       importance: Notifications.AndroidImportance.HIGH,
     });
   }

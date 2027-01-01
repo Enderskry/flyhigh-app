@@ -38,8 +38,9 @@ Ouvrir le lien sur un téléphone Android, autoriser l'installation depuis cette
 - Classement final
 - Tableau de score géant pour l'équipe qui arbitre, avec score en direct, même après une coupure réseau
 - Recherche d'équipe par tournoi : joueurs seuls, équipes incomplètes, regroupement par le club
-- Notifications dans l'application : horaires, adversaires et résultats
+- Notifications dans l'application : horaires, adversaires et résultats pour les joueurs, inscriptions et scores des arbitres pour les clubs
 - Notifications sur le téléphone, avec un rappel 15 minutes avant chaque match (Android)
+- Désinscription d'une équipe par son capitaine, tant que les poules ne sont pas faites
 - Partage d'un tournoi par lien, avec ouverture dans l'application
 
 ## Stack technique

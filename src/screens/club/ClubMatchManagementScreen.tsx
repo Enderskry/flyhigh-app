@@ -59,8 +59,10 @@ export default function ClubMatchManagementScreen({ route, navigation }: any) {
 
   useFocusEffect(
     useCallback(() => {
+      setModalVisible(false);
       loadData();
-    }, [])
+      // Une notification touchée sur cet écran change seulement ses paramètres : il faut recharger
+    }, [route.params])
   );
 
   const refreshMatches = async () => {
